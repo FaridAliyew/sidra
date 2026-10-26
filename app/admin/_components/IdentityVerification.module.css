@@ -334,6 +334,42 @@
   cursor: not-allowed;
 }
 
+.sidebarExtra {
+  margin-top: auto;
+  padding: 80px 4px 0;
+}
+
+.settingsSubnav {
+  margin-top: 7px;
+  padding-left: 10px;
+  border-left: 1px solid #e2e7ee;
+}
+
+.sidebar .settingsSubnav nav {
+  gap: 2px;
+  margin-top: 0;
+}
+
+.sidebar .settingsSubnav nav > a,
+.sidebar .settingsSubnav nav > button {
+  min-height: 29px;
+  padding: 7px 9px;
+  border-radius: 3px;
+  color: #7284a4;
+  font-size: 10px;
+}
+
+.sidebar .settingsSubnav a[aria-current='page'] {
+  border-left: 2px solid #24394d;
+  background: #fff3e4;
+  color: #2a4059;
+}
+
+.sidebarExtra + .promotion {
+  min-height: 230px;
+  margin-top: 14px;
+}
+
 .promotion {
   position: relative;
   isolation: isolate;

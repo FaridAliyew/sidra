@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import {
   ArrowRightIcon, BagIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon,
@@ -9,6 +10,7 @@ import {
   ReturnBoxIcon, SearchIcon, ShieldCheckIcon, TruckIcon,
 } from "@/components/Icons";
 import rings from "@/app/images/brands/hero.png";
+import { SettingsNavigation } from "./SettingsNavigation";
 import styles from "./IdentityVerification.module.css";
 
 export const onboardingStages = [
@@ -36,32 +38,34 @@ const navigation = [
   { title: "Overview", icon: <HomeIcon />, href: "/admin/dashboard" },
   { title: "Products", icon: <BagIcon />, href: "/admin/products" },
   { title: "Collections", icon: <GridIcon /> },
-  { title: "Inventory", icon: <BagIcon /> },
-  { title: "Orders", icon: <BagIcon /> },
-  { title: "Returns", icon: <ReturnBoxIcon /> },
+  { title: "Inventory", icon: <BagIcon />, href: "/admin/inventory" },
+  { title: "Orders", icon: <BagIcon />, href: "/admin/orders" },
+  { title: "Returns", icon: <ReturnBoxIcon />, href: "/admin/returns" },
   { title: "Messages", icon: <NavigationIcon kind="messages" /> },
   { title: "Marketing", icon: <NavigationIcon kind="marketing" /> },
   { title: "Analytics", icon: <NavigationIcon kind="chart" /> },
-  { title: "Finance", icon: <CreditCardIcon /> },
+  { title: "Finance", icon: <CreditCardIcon />, href: "/admin/finance" },
   { title: "Storefront", icon: <TruckIcon />, href: "/" },
   { title: "Account Health", icon: <ShieldCheckIcon /> },
-  { title: "Settings", icon: <NavigationIcon kind="settings" /> },
+  { title: "Support", icon: <HelpCircleIcon />, href: "/admin/support" },
+  { title: "Settings", icon: <NavigationIcon kind="settings" />, href: "/admin/settings" },
 ];
 
 const reviewNavigation = [
   { title: "Home", icon: <HomeIcon />, href: "/admin" },
   { title: "Products", icon: <BagIcon />, href: "/admin/products" },
-  { title: "Inventory", icon: <BagIcon /> },
-  { title: "Orders", icon: <BagIcon /> },
-  { title: "Returns", icon: <ReturnBoxIcon /> },
-  { title: "Payouts", icon: <CreditCardIcon /> },
+  { title: "Inventory", icon: <BagIcon />, href: "/admin/inventory" },
+  { title: "Orders", icon: <BagIcon />, href: "/admin/orders" },
+  { title: "Returns", icon: <ReturnBoxIcon />, href: "/admin/returns" },
+  { title: "Payouts", icon: <CreditCardIcon />, href: "/admin/finance" },
   { title: "Store Setup", icon: <GridIcon />, href: "/admin/onboarding/store-setup" },
   { title: "Shipping", icon: <TruckIcon />, href: "/admin/onboarding/shipping-returns" },
-  { title: "Settings", icon: <NavigationIcon kind="settings" /> },
+  { title: "Support", icon: <HelpCircleIcon />, href: "/admin/support" },
+  { title: "Settings", icon: <NavigationIcon kind="settings" />, href: "/admin/settings" },
 ];
 
 const shortStages = ["Business", "Identity", "Payout", "Documents", "Shipping", "Store", "Review"];
-const searchablePages = [{ title: "Overview", href: "/admin/dashboard" }, { title: "Products", href: "/admin/products" }, { title: "Add Product", href: "/admin/products/new" }, { title: "Jewellery Details", href: "/admin/products/new/jewellery-details" }, { title: "Product Compliance & Safety", href: "/admin/products/new/compliance-safety" }, { title: "Product Media", href: "/admin/products/new/media" }, { title: "Variants & Inventory", href: "/admin/products/new/variants-inventory" }, { title: "Pricing & Discount", href: "/admin/products/new/pricing-discount" }, ...onboardingStages, { title: "Seller Application Status", href: "/admin/onboarding/application-status" }];
+const searchablePages = [{ title: "System States & Recovery", href: "/admin/settings/system-states" }, { title: "Support & Official Notices", href: "/admin/support" }, { title: "Seller Agreement & Fees", href: "/admin/settings/agreement" }, { title: "Settings & Security", href: "/admin/settings" }, { title: "Store / Brand Profile", href: "/admin/store-profile" }, { title: "Finance & Payouts", href: "/admin/finance" }, { title: "Returns & Refunds", href: "/admin/returns" }, { title: "Orders", href: "/admin/orders" }, { title: "Overview", href: "/admin/dashboard" }, { title: "Products", href: "/admin/products" }, { title: "Add Product", href: "/admin/products/new" }, { title: "Jewellery Details", href: "/admin/products/new/jewellery-details" }, { title: "Product Compliance & Safety", href: "/admin/products/new/compliance-safety" }, { title: "Product Media", href: "/admin/products/new/media" }, { title: "Variants & Inventory", href: "/admin/products/new/variants-inventory" }, { title: "Pricing & Discount", href: "/admin/products/new/pricing-discount" }, { title: "Product Review & Submit", href: "/admin/products/new/review-submit" }, { title: "Inventory Management", href: "/admin/inventory" }, ...onboardingStages, { title: "Seller Application Status", href: "/admin/onboarding/application-status" }];
 
 export function ApplicationProgress({ current, completed }: { current: number; completed: number[] }) {
   return <section>
@@ -72,7 +76,8 @@ export function ApplicationProgress({ current, completed }: { current: number; c
   </section>;
 }
 
-export function SellerOnboardingFrame({ current, completed, businessName, children, review = false, headerContent, dashboard = false, messageCount = 0, onNavigate, footerContent, activeSection = "Overview" }: { current: number; completed: number[]; businessName: string; children: ReactNode; review?: boolean; headerContent?: ReactNode; dashboard?: boolean; messageCount?: number; onNavigate?: (section: string) => void; footerContent?: ReactNode; activeSection?: string }) {
+export function SellerOnboardingFrame({ current, completed, businessName, children, review = false, headerContent, dashboard = false, messageCount = 0, onNavigate, footerContent, activeSection = "Overview", promotionTitle, promotionDescription, sidebarExtra, settingsSubnav }: { current: number; completed: number[]; businessName: string; children: ReactNode; review?: boolean; headerContent?: ReactNode; dashboard?: boolean; messageCount?: number; onNavigate?: (section: string) => void; footerContent?: ReactNode; activeSection?: string; promotionTitle?: ReactNode; promotionDescription?: string; sidebarExtra?: ReactNode; settingsSubnav?: ReactNode }) {
+  const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -82,12 +87,15 @@ export function SellerOnboardingFrame({ current, completed, businessName, childr
     setInfo({ title, text });
     dialog.current?.showModal();
   }
+  const settingsMenu = settingsSubnav ?? (dashboard && activeSection === "Settings" ? <SettingsNavigation current="security" onInfo={openInfo} /> : null);
   return <div className={styles.page} data-review={review} data-application={Boolean(headerContent)} data-dashboard={dashboard}>
     <aside className={styles.sidebar} data-open={menuOpen} id="onboarding-navigation">
       <Link href="/" className={styles.logo}>SIDRA<span>{review ? "SELLER CENTER" : "JEWELLERY LIVES FURTHER"}</span></Link>
       {!review && <h2>Seller Center</h2>}
-      <nav aria-label="Seller Center">{(review ? reviewNavigation : dashboard && activeSection === "Overview" ? navigation.filter((item) => item.title !== "Collections") : navigation).map((item) => item.href ? <Link key={item.title} href={dashboard && item.title === "Home" ? "/admin/dashboard" : item.href} data-active={(review && !dashboard && item.title === "Store Setup") || (dashboard && item.title === activeSection)} aria-current={dashboard && item.title === activeSection ? "page" : undefined} onClick={() => setMenuOpen(false)}>{item.icon}{item.title}</Link> : <button type="button" disabled={!dashboard} title={dashboard ? item.title : "This section is not available yet"} key={item.title} onClick={() => { onNavigate?.(item.title); setMenuOpen(false); }}>{item.icon}{item.title}{dashboard && item.title === "Messages" && messageCount > 0 && <span className={styles.dashboardMessageCount}>{messageCount}</span>}</button>)}</nav>
-      <div className={styles.promotion}><Image src={rings} alt="Gold diamond ring on natural stone" fill unoptimized sizes="190px" /><div><h3>{review && dashboard ? <>Premium Tools for<br />Jewellery Sellers</> : review ? <>Build a<br />Trusted Brand</> : <>Brighter<br />Together</>}</h3><p>{review && dashboard ? "List with confidence. Reach global buyers." : review ? "Reach jewellery lovers across Türkiye and beyond." : "A more sustainable jewellery future."}</p><Link href="/">{review ? "Explore Sidra" : "Our Impact"}<ArrowRightIcon /></Link></div></div>
+      <nav aria-label="Seller Center">{(review ? reviewNavigation.map((item) => item.title === "Store Setup" && activeSection === "Store / Brand Profile" ? { ...item, title: "Store / Brand Profile", href: "/admin/store-profile" } : item) : dashboard && activeSection === "Overview" ? navigation.filter((item) => item.title !== "Collections") : navigation).map((item) => item.href ? <Link key={item.title} href={dashboard && item.title === "Home" ? "/admin/dashboard" : dashboard && item.title === "Store Setup" ? "/admin/store-profile" : item.href} data-active={(review && !dashboard && item.title === "Store Setup") || (dashboard && item.title === activeSection)} aria-current={dashboard && item.title === activeSection ? "page" : undefined} onClick={() => setMenuOpen(false)}>{item.icon}{item.title}</Link> : <button type="button" disabled={!dashboard} title={dashboard ? item.title : "This section is not available yet"} key={item.title} onClick={() => { onNavigate?.(item.title); setMenuOpen(false); }}>{item.icon}{item.title}{dashboard && item.title === "Messages" && messageCount > 0 && <span className={styles.dashboardMessageCount}>{messageCount}</span>}</button>)}</nav>
+      {settingsMenu && <div className={styles.settingsSubnav} onClick={(event) => { if ((event.target as HTMLElement).closest("a")) setMenuOpen(false); }}>{settingsMenu}</div>}
+      {sidebarExtra && <div className={styles.sidebarExtra}>{sidebarExtra}</div>}
+      <div className={styles.promotion}><Image src={rings} alt="Gold diamond ring on natural stone" fill unoptimized sizes="190px" /><div><h3>{promotionTitle ?? (review && dashboard ? <>Premium Tools for<br />Jewellery Sellers</> : review ? <>Build a<br />Trusted Brand</> : <>Brighter<br />Together</>)}</h3><p>{promotionDescription ?? (review && dashboard ? "List with confidence. Reach global buyers." : review ? "Reach jewellery lovers across Türkiye and beyond." : "A more sustainable jewellery future.")}</p><Link href="/">{review ? "Explore Sidra" : "Our Impact"}<ArrowRightIcon /></Link></div></div>
       <Link href="/" className={`${styles.logo} ${styles.bottomLogo}`}>SIDRA<span>JEWELLERY LIVES FURTHER</span></Link>
     </aside>
     {menuOpen && <button className={styles.menuBackdrop} type="button" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
@@ -96,7 +104,7 @@ export function SellerOnboardingFrame({ current, completed, businessName, childr
         <button type="button" className={styles.menuButton} aria-label="Seller Center menu" aria-expanded={menuOpen} aria-controls="onboarding-navigation" onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <CloseIcon /> : <MenuIcon />}</button>
         <Link href="/" className={styles.mobileLogo}>SIDRA{review && <span className={styles.reviewMobileTagline}>SELLER CENTER</span>}</Link>
         <div className={styles.search}><SearchIcon /><input aria-label="Search Seller Center pages" placeholder="Search products, orders, customers, or help..." value={query} onChange={(event) => setQuery(event.target.value)} />{query && <div className={styles.searchResults}>{searchablePages.filter((stage) => stage.href && stage.title.toLowerCase().includes(query.toLowerCase())).map((stage) => <Link key={stage.title} href={stage.href!} onClick={() => setQuery("")}>{stage.title}<ChevronRightIcon /></Link>)}{!searchablePages.some((stage) => stage.href && stage.title.toLowerCase().includes(query.toLowerCase())) && <p>No matching pages.</p>}</div>}</div>
-        <div className={styles.headerActions}>{review && <label className={styles.reviewLanguage}><GlobeIcon /><select aria-label="Seller Center language" defaultValue="en"><option value="en">English</option></select></label>}<button type="button" className={styles.helpButton} onClick={() => dashboard ? onNavigate?.("Help") : openInfo("Seller Onboarding Help", "Complete each stage using accurate business, identity and bank details. You can save a draft and return to a previous stage using the progress links.")}><HelpCircleIcon /><span>Help</span></button><button type="button" className={styles.bell} aria-label="Notifications" onClick={() => dashboard ? onNavigate?.("Notifications") : openInfo("Notifications", "There are no new notifications.")}><NavigationIcon kind="bell" /></button><div className={styles.account}><button type="button" aria-label="Seller account" aria-expanded={accountOpen} aria-controls="onboarding-account-menu" onClick={() => setAccountOpen(!accountOpen)}><span className={styles.avatar}>{businessName === "Your Business" ? "AN" : businessName.slice(0, 2).toUpperCase()}</span><span>{businessName}<small>Seller</small></span><ChevronDownIcon /></button>{accountOpen && <nav id="onboarding-account-menu" aria-label="Seller account"><Link href="/admin/dashboard">Overview</Link><Link href="/admin/onboarding/business-information">Business Information</Link><Link href="/admin/onboarding/application-status">Application Status</Link><Link href="/admin">Sign In</Link></nav>}</div><Link href="/" className={styles.viewStore}>View Store<ArrowRightIcon /></Link></div>
+        <div className={styles.headerActions}>{review && <label className={styles.reviewLanguage}><GlobeIcon /><select aria-label="Seller Center language" defaultValue="en"><option value="en">English</option></select></label>}<button type="button" className={styles.helpButton} onClick={() => dashboard ? router.push("/admin/support") : openInfo("Seller Onboarding Help", "Complete each stage using accurate business, identity and bank details. You can save a draft and return to a previous stage using the progress links.")}><HelpCircleIcon /><span>Help</span></button><button type="button" className={styles.bell} aria-label="Notifications" onClick={() => dashboard ? router.push("/admin/support?section=notices") : openInfo("Notifications", "There are no new notifications.")}><NavigationIcon kind="bell" /></button><div className={styles.account}><button type="button" aria-label="Seller account" aria-expanded={accountOpen} aria-controls="onboarding-account-menu" onClick={() => setAccountOpen(!accountOpen)}><span className={styles.avatar}>{businessName === "Your Business" ? "AN" : businessName.slice(0, 2).toUpperCase()}</span><span>{businessName}<small>Seller</small></span><ChevronDownIcon /></button>{accountOpen && <nav id="onboarding-account-menu" aria-label="Seller account"><Link href="/admin/dashboard">Overview</Link><Link href="/admin/onboarding/business-information">Business Information</Link><Link href="/admin/onboarding/application-status">Application Status</Link><Link href="/admin">Sign In</Link></nav>}</div><Link href="/" className={styles.viewStore}>View Store<ArrowRightIcon /></Link></div>
       </header>
       <main className={styles.main}>
         {headerContent ?? <>

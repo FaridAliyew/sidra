@@ -99,8 +99,7 @@ export function SellerProducts() {
 
   function edit(product?: SellerProduct) {
     if (!product) { router.push("/admin/products/new"); return; }
-    setEditing(product ? { ...product } : { id: crypto.randomUUID(), name: "", sku: "", category: "Rings", price: 0, stock: 0, collection: "", status: "draft", description: "", tags: "", image: "", missingVariant: false, created: Date.now() });
-    open("edit", product ? "Edit Product" : "Add Product");
+    router.push(`/admin/products/${encodeURIComponent(product.id)}/edit`);
   }
 
   function saveProduct(event: FormEvent<HTMLFormElement>) {
