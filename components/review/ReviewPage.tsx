@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { TopBar } from "../layout/TopBar";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
@@ -206,6 +207,7 @@ const DEFAULT_SELLERS: ReviewSellerGroup[] = [
 /* COMPONENT                                                           */
 /* ================================================================== */
 export function ReviewPage() {
+  const router = useRouter();
   const { cart } = useCartWishlist();
 
   const [address, setAddress] = useState<AddressData>(DEFAULT_ADDRESS);
@@ -314,6 +316,47 @@ export function ReviewPage() {
 
   const totalSellerCount = sellerGroups.length;
   const totalItemCount = sellerGroups.reduce((a, s) => a + s.items.reduce((b, it) => b + it.quantity, 0), 0);
+
+  const handleOrderAndPay = () => {
+    if (!agreed) return;
+
+    try {
+      const allItems: any[] = [];
+      sellerGroups.forEach((s) => {
+        s.items.forEach((it) => {
+          allItems.push({
+            id: it.id,
+            brand: s.sellerName,
+            name: it.name,
+            specs: it.specs,
+            quantity: it.quantity,
+            price: it.price,
+            image: it.image,
+          });
+        });
+      });
+
+      const confirmedPayload = {
+        orderId: `SID-${Math.floor(200000 + Math.random() * 800000)}`,
+        orderDate: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
+        expectedDelivery: "25 – 28 Sep",
+        email: "you@email.com",
+        address,
+        payment,
+        items: allItems,
+        subtotal: sellerGroups.reduce((acc, s) => acc + s.itemsSubtotal, 0),
+        deliveryFee: sellerGroups.reduce((acc, s) => acc + s.deliveryFee, 0),
+        estimatedTaxes: sellerGroups.reduce((acc, s) => acc + s.tax, 0),
+        total: grandTotal,
+      };
+
+      localStorage.setItem("sidra_confirmed_order", JSON.stringify(confirmedPayload));
+    } catch {
+      // ignore
+    }
+
+    router.push("/order-confirmed");
+  };
 
   return (
     <>
@@ -1023,6 +1066,7 @@ export function ReviewPage() {
               <button
                 type="button"
                 disabled={!agreed}
+                onClick={handleOrderAndPay}
                 className={`w-full lg:w-auto rounded-full px-8 py-3.5 text-[14px] font-semibold shadow-md transition-all active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap ${
                   agreed
                     ? "bg-ink text-white hover:bg-neutral-800"
