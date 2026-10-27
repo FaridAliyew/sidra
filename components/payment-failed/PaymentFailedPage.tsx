@@ -74,8 +74,8 @@ function resolveProductImage(item: any, cartList?: any[], fallbackIdx: number = 
 function ExclamationIcon({ className = "w-5 h-5", ...props }: React.SVGProps<SVGSVGElement>) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>
-      <line x1="12" y1="7" x2="12" y2="13" />
-      <circle cx="12" cy="17" r="1" fill="currentColor" />
+      <line x1="12" y1="4" x2="12" y2="13" />
+      <circle cx="12" cy="20" r="0.4" fill="currentColor" />
     </svg>
   );
 }
@@ -391,7 +391,7 @@ export function PaymentFailedPage() {
             {/* Top Row: Red icon + Title + Subtitle */}
             <div className="flex items-start gap-4">
               <div className="size-11 sm:size-12 rounded-full bg-[#e35d5b] text-white flex items-center justify-center font-bold shrink-0 mt-0.5 shadow-xs">
-                <ExclamationIcon className="w-6 h-6 stroke-[2.5]" />
+                <ExclamationIcon className="w-7 h-7 stroke-[2.5]" />
               </div>
               <div className="min-w-0">
                 <h1 className="font-serif text-[24px] sm:text-[30px] lg:text-[34px] font-normal text-ink leading-tight tracking-tight">
