@@ -22,11 +22,42 @@ import orderConfirmedHero from "@/app/images/orderConfirmedHero.png";
 import orderPhone from "@/app/images/orderPhone.png";
 
 import ring1 from "@/app/images/ring1.png";
+import ring2 from "@/app/images/ring2.png";
 import ring3 from "@/app/images/ring3.png";
 import ring4 from "@/app/images/ring4.png";
 import ring5 from "@/app/images/ring5.png";
+import ring6 from "@/app/images/ring6.png";
 import pearis from "@/app/images/pearis.png";
 import diamondsImg from "@/app/images/diamonds.png";
+import gemstonesImg from "@/app/images/gemstones.png";
+
+function resolveProductImage(item: any, cartList?: any[], fallbackIdx: number = 0): any {
+  if (item?.image) {
+    if (typeof item.image === "string" && item.image.trim().length > 0) return item.image;
+    if (typeof item.image === "object" && item.image?.src) return item.image;
+  }
+  if (Array.isArray(cartList) && cartList.length > 0) {
+    const matched = cartList.find(
+      (c: any) =>
+        (c.id && item?.id && c.id === item.id) ||
+        (c.name && item?.name && c.name.toLowerCase().trim() === item.name.toLowerCase().trim())
+    );
+    if (matched?.image) return matched.image;
+  }
+  const name = (item?.name || "").toLowerCase().trim();
+  if (name.includes("ruby") || name.includes("cluster")) return ring1;
+  if (name.includes("emerald signet") || name.includes("signet") || name.includes("bold")) return ring4;
+  if (name.includes("tennis") || name.includes("bracelet")) return ring2;
+  if (name.includes("heart") || name.includes("pendant")) return ring5;
+  if (name.includes("solitaire")) return ring1;
+  if (name.includes("drop") || name.includes("pearl") || name.includes("earring")) return pearis;
+  if (name.includes("clover") || name.includes("malachite")) return ring3;
+  if (name.includes("stack") || name.includes("curved") || name.includes("band")) return ring6;
+  if (name.includes("necklace")) return gemstonesImg;
+  if (name.includes("diamond")) return diamondsImg;
+  const fallbacks = [ring1, ring4, ring2, ring5, ring3, pearis, ring6, diamondsImg];
+  return fallbacks[fallbackIdx % fallbacks.length];
+}
 
 /* ------------------------------------------------------------------ */
 /* Helper Inline SVGs for Timeline and Cards                           */
@@ -362,7 +393,7 @@ export function OrderConfirmedPage() {
                   size: it.size || "Standard",
                   quantity: it.quantity || 1,
                   price: it.price || 1200,
-                  image: it.image || (sIdx === 0 ? ring1 : sIdx === 1 ? ring3 : pearis),
+                  image: resolveProductImage(it, undefined, sIdx * 3 + iIdx),
                 });
               });
             });

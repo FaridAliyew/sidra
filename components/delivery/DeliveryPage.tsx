@@ -406,6 +406,7 @@ export function DeliveryPage() {
               price: it.price,
               specs: it.specs,
               quantity: quantities[it.id] ?? it.quantity ?? 1,
+              image: it.image,
             })),
           };
         }),
