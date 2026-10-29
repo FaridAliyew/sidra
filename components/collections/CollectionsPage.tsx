@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { TopBar } from "../layout/TopBar";
 import { Header } from "../layout/Header";
 import { Footer } from "../layout/Footer";
@@ -20,6 +21,8 @@ import { CollectionsPagination } from "./CollectionsPagination";
 const ITEMS_PER_PAGE = 8;
 
 export function CollectionsPage() {
+  const searchParams = useSearchParams();
+  const searchQuery = searchParams.get("q") || "";
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
   const [bestsellerOnly, setBestsellerOnly] = useState(false);
   const [sort, setSort] = useState<SortOption>("relevance");
@@ -58,6 +61,34 @@ export function CollectionsPage() {
   // Filter products
   const filteredProducts = useMemo(() => {
     return RING_PRODUCTS.filter((product) => {
+      // Search query filter
+      if (searchQuery) {
+        const queryTerms = searchQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
+        const matchesAll = queryTerms.every((term) => {
+          const inName = product.name.toLowerCase().includes(term);
+          const inCategory = product.category.toLowerCase().includes(term);
+          const inMaterial = product.material.toLowerCase().includes(term);
+          const inMaterialDetail = (product.materialDetail || "").toLowerCase().includes(term);
+          const inGemstone = product.gemstone.toLowerCase().includes(term);
+          const inStyle = product.style.toLowerCase().includes(term);
+          const inBadge = (product.badge || "").toLowerCase().includes(term);
+          return inName || inCategory || inMaterial || inMaterialDetail || inGemstone || inStyle || inBadge;
+        });
+
+        if (!matchesAll) {
+          const matchesAny = queryTerms.some((term) => {
+            const inName = product.name.toLowerCase().includes(term);
+            const inCategory = product.category.toLowerCase().includes(term);
+            const inMaterial = product.material.toLowerCase().includes(term);
+            const inMaterialDetail = (product.materialDetail || "").toLowerCase().includes(term);
+            const inGemstone = product.gemstone.toLowerCase().includes(term);
+            const inStyle = product.style.toLowerCase().includes(term);
+            const inBadge = (product.badge || "").toLowerCase().includes(term);
+            return inName || inCategory || inMaterial || inMaterialDetail || inGemstone || inStyle || inBadge;
+          });
+          if (!matchesAny) return false;
+        }
+      }
       // Category filter
       if (
         filters.categories.length > 0 &&
@@ -126,7 +157,7 @@ export function CollectionsPage() {
       }
       return 0; // relevance
     });
-  }, [filters, sort, bestsellerOnly]);
+  }, [filters, sort, bestsellerOnly, searchQuery]);
 
   // Dynamic pagination calculation
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
@@ -288,10 +319,13 @@ export function CollectionsPage() {
         <CollectionsHero
           filters={filters}
           onTogglePill={handleToggleHeroPill}
+          searchQuery={searchQuery}
+          resultCount={filteredProducts.length}
         />
 
         {/* Mobile 4 Circular Category Items Carousel (under Hero only on mobile phones < md:, inside hero on tablet & desktop) */}
-        <section
+        {!searchQuery && (
+<section
           aria-label="Shop rings by category"
           className="border-b border-line/60 bg-cream-50 py-4.5 md:hidden"
         >
@@ -337,6 +371,7 @@ export function CollectionsPage() {
             </div>
           </div>
         </section>
+)}
 
         {/* Content Section (Sidebar + Product Grid) */}
         <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
@@ -518,16 +553,20 @@ export function CollectionsPage() {
                 </div>
               ) : (
                 <div className="my-16 flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-cream-100/50 p-12 text-center">
-                  <p className="font-serif text-xl text-ink">No rings match your filters</p>
+                  <p className="font-serif text-xl text-ink">
+                    {searchQuery ? `No results found for “${searchQuery}”` : "No rings match your filters"}
+                  </p>
                   <p className="mt-1 text-[13px] text-muted">
-                    Try clearing some filters or expanding your price range.
+                    {searchQuery
+                      ? "Try checking your spelling or searching for a different keyword like “diamond”, “gold”, or “solitaire”."
+                      : "Try clearing some filters or expanding your price range."}
                   </p>
                   <button
                     type="button"
                     onClick={handleClearFilters}
                     className="mt-5 rounded-full bg-ink px-5 py-2 text-[12.5px] font-medium text-white transition-colors hover:bg-ink-soft cursor-pointer"
                   >
-                    Clear All Filters
+                    {searchQuery ? "View All Rings" : "Clear All Filters"}
                   </button>
                 </div>
               )}

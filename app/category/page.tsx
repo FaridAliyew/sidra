@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { Metadata } from "next";
 import { CollectionsPage } from "@/components/collections/CollectionsPage";
 
@@ -8,5 +9,9 @@ export const metadata: Metadata = {
 };
 
 export default function CategoryRoute() {
-  return <CollectionsPage />;
+  return (
+    <Suspense fallback={null}>
+      <CollectionsPage />
+    </Suspense>
+  );
 }

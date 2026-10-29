@@ -11,6 +11,7 @@ import {
   GlobeIcon, HeartIcon, LeafIcon, RefreshArrowsIcon, SearchIcon, TruckIcon,
 } from "../Icons";
 import { BRANDS, DESIGN_BRAND_COUNT_LABEL, DESIGN_COLUMNS, FEATURED_BRANDS, normalise, type Brand } from "./brands";
+import { getBrandSlug } from "./brandDetailsData";
 import "./brands.css";
 
 const TABS = ["All Brands", "Featured", "Trending", "New"] as const;
@@ -187,12 +188,21 @@ export function BrandDirectory() {
       {featured.length > 0 && <section aria-labelledby="featured-title">
         <div className="mb-4 flex items-center justify-between gap-4"><h2 id="featured-title" className="font-serif text-[23px] sm:text-[26px]">Featured Brands</h2><a href="#all-brands" onClick={() => { reset(); setExpanded(true); }} className="inline-flex items-center gap-2 text-[12px] hover:text-rose-gold-dark">View all <ArrowRightIcon width={13} height={13} /></a></div>
         <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-6 lg:gap-5">
-          {featured.map((brand) => <article key={brand.name} className="min-w-0 overflow-hidden rounded-sm bg-[#f8f6f1] pb-3 text-center">
-            <div className="relative aspect-[5/4] overflow-hidden bg-cream-200"><Image src={brand.image!} alt={`${brand.name} jewellery`} fill sizes="(max-width: 639px) 50vw, (max-width: 1023px) 33vw, 16vw" className="object-cover" /></div>
-            <h3 className="mt-3 px-1 font-serif text-[18px] sm:text-[20px]">{brand.name}</h3>
-            <p className="mx-auto mt-2 hidden min-h-10 max-w-[180px] px-3 text-[11px] leading-relaxed lg:block">{brand.description}</p>
-            <button type="button" aria-pressed={following.includes(brand.name)} aria-label={`${following.includes(brand.name) ? "Unfollow" : "Follow"} ${brand.name}`} onClick={() => toggleFollow(brand.name)} className={`mx-auto mt-3 inline-flex min-h-9 min-w-24 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-3 text-[12px] ${following.includes(brand.name) ? "border-ink bg-ink text-white" : "border-muted/40 bg-white hover:border-ink"}`}>{following.includes(brand.name) ? "Following" : "Follow"}<HeartIcon width={15} height={15} fill={following.includes(brand.name) ? "currentColor" : "none"} /></button>
-          </article>)}
+          {featured.map((brand) => {
+            const brandSlug = getBrandSlug(brand.name);
+            return (
+              <article key={brand.name} className="group min-w-0 overflow-hidden rounded-sm bg-[#f8f6f1] pb-3 text-center transition-shadow hover:shadow-md">
+                <Link href={`/brands/${brandSlug}`} className="block">
+                  <div className="relative aspect-[5/4] overflow-hidden bg-cream-200">
+                    <Image src={brand.image!} alt={`${brand.name} jewellery`} fill sizes="(max-width: 639px) 50vw, (max-width: 1023px) 33vw, 16vw" className="object-cover transition-transform duration-300 group-hover:scale-105" />
+                  </div>
+                  <h3 className="mt-3 px-1 font-serif text-[18px] sm:text-[20px] group-hover:text-rose-gold-dark transition-colors">{brand.name}</h3>
+                </Link>
+                <p className="mx-auto mt-2 hidden min-h-10 max-w-[180px] px-3 text-[11px] leading-relaxed lg:block">{brand.description}</p>
+                <button type="button" aria-pressed={following.includes(brand.name)} aria-label={`${following.includes(brand.name) ? "Unfollow" : "Follow"} ${brand.name}`} onClick={() => toggleFollow(brand.name)} className={`mx-auto mt-3 inline-flex min-h-9 min-w-24 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-3 text-[12px] ${following.includes(brand.name) ? "border-ink bg-ink text-white" : "border-muted/40 bg-white hover:border-ink"}`}>{following.includes(brand.name) ? "Following" : "Follow"}<HeartIcon width={15} height={15} fill={following.includes(brand.name) ? "currentColor" : "none"} /></button>
+              </article>
+            );
+          })}
         </div>
       </section>}
 
@@ -219,5 +229,5 @@ export function BrandDirectory() {
         {TRUST.map(({ icon: Icon, mobileIcon: MobileIcon, title, text }, index) => <li key={title} className={`min-w-0 flex-col items-center gap-2 text-center lg:flex-row lg:gap-3 lg:text-left ${index === 4 ? "hidden lg:flex" : "flex"}`}><MobileIcon width={26} height={26} className="shrink-0 lg:hidden" /><Icon width={25} height={25} className="hidden shrink-0 lg:block" /><div><p className="max-w-[90px] text-[10px] leading-snug sm:text-[11px] lg:max-w-none">{title}</p><p className="mt-0.5 hidden text-[10px] text-muted lg:block">{text}</p></div></li>)}
       </ul>
     </section>
-  </main>
+  </main>;
 }

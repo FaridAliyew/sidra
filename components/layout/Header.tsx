@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Logo } from "../Logo";
 import {
   BagIcon,
@@ -44,22 +45,80 @@ function BagButton() {
   );
 }
 
-function SearchField({ className = "" }: { className?: string }) {
+function SearchFieldInner({
+  className = "",
+  onSubmitted,
+}: {
+  className?: string;
+  onSubmitted?: () => void;
+}) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    const q = searchParams.get("q") || "";
+    setQuery(q);
+  }, [searchParams]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = query.trim();
+    if (onSubmitted) onSubmitted();
+    if (trimmed) {
+      router.push(`/category?q=${encodeURIComponent(trimmed)}`);
+    } else {
+      router.push(`/category`);
+    }
+  };
+
+  const handleClear = () => {
+    setQuery("");
+    if (searchParams.get("q")) {
+      router.push("/category");
+    }
+  };
+
   return (
-    <form role="search" action="/search" className={`relative ${className}`}>
+    <form role="search" onSubmit={handleSubmit} className={`relative ${className}`}>
       <SearchIcon
         width={16}
         height={16}
         className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted"
       />
       <input
-        type="search"
-        name="q"
+        type="text"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
         placeholder="Search for jewellery, brands, or inspiration..."
         aria-label="Search"
-        className="h-10 w-full rounded-full border border-transparent bg-cream-200 pr-4 pl-10 text-[12.5px] text-ink placeholder:text-muted/80 focus:border-sand-400 focus:bg-cream-50 focus:outline-none"
+        className="h-10 w-full rounded-full border border-transparent bg-cream-200 pr-9 pl-10 text-[12.5px] text-ink placeholder:text-muted/80 focus:border-sand-400 focus:bg-cream-50 focus:outline-none"
       />
+      {query && (
+        <button
+          type="button"
+          onClick={handleClear}
+          aria-label="Clear search"
+          className="absolute top-1/2 right-3 -translate-y-1/2 text-muted hover:text-ink cursor-pointer p-0.5 rounded-full hover:bg-cream-300/60 transition-colors"
+        >
+          <CloseIcon width={13} height={13} />
+        </button>
+      )}
     </form>
+  );
+}
+
+function SearchField(props: { className?: string; onSubmitted?: () => void }) {
+  return (
+    <Suspense
+      fallback={
+        <div className={`relative ${props.className || ""}`}>
+          <div className="h-10 w-full rounded-full bg-cream-200" />
+        </div>
+      }
+    >
+      <SearchFieldInner {...props} />
+    </Suspense>
   );
 }
 
@@ -127,7 +186,7 @@ export function Header({ hideMobileTagline = false }: { hideMobileTagline?: bool
 
           <div className="ml-auto flex items-center gap-1 xl:ml-0">
             <Link
-              href="/search"
+              href="/category"
               aria-label="Search"
               className="grid size-10 cursor-pointer place-items-center rounded-full text-ink hover:bg-cream-200 xl:hidden"
             >
@@ -225,7 +284,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-5">
-          <SearchField />
+          <SearchField onSubmitted={onClose} />
 
           <nav aria-label="Mobile" className="mt-6">
             <ul className="divide-y divide-line border-y border-line">
