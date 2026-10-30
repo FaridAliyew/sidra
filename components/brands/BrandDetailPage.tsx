@@ -208,7 +208,7 @@ export function BrandDetailPage({ slug }: { slug: string }) {
 
           <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
             {/* Breadcrumb */}
-            <nav aria-label="Breadcrumb" className="mb-5 flex items-center gap-1.5 text-[11px] text-muted">
+            <nav aria-label="Breadcrumb" className="mb-5 hidden lg:flex items-center gap-1.5 text-[11px] text-muted">
               <Link href="/" className="hover:text-ink transition-colors">Home</Link>
               <span>&gt;</span>
               <Link href="/brands" className="hover:text-ink transition-colors">Brands</Link>
@@ -217,10 +217,10 @@ export function BrandDetailPage({ slug }: { slug: string }) {
             </nav>
 
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-              {/* Left Identity: Monogram + 3 lines of text, with buttons starting on a NEW ROW below */}
-              <div className="flex flex-col gap-4 max-w-xl">
+              {/* Identity: Monogram + text lines + buttons (Centered on mobile/tablet, left-aligned on lg desktop) */}
+              <div className="flex flex-col items-center text-center lg:items-start lg:text-left gap-4 max-w-xl mx-auto lg:mx-0">
                 {/* Monogram Box + 3 text lines */}
-                <div className="flex items-start sm:items-center gap-4 sm:gap-5">
+                <div className="flex flex-col items-center text-center lg:flex-row lg:items-center lg:text-left gap-4 sm:gap-5">
                   {/* Monogram Box */}
                   <div className="flex size-18 sm:size-20 shrink-0 items-center justify-center rounded-sm border border-[#cfbaa7] bg-white/70 shadow-2xs backdrop-blur-xs">
                     <span className="font-serif text-2xl sm:text-3xl font-normal tracking-wider text-[#1c1815]">
@@ -231,7 +231,7 @@ export function BrandDetailPage({ slug }: { slug: string }) {
                   {/* 3 Text Lines */}
                   <div className="space-y-1">
                     {/* Line 1: Title + Black circular verified check badge */}
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center justify-center lg:justify-start gap-2">
                       <h1 className="font-serif text-2xl sm:text-3xl text-[#1c1815] uppercase tracking-wide font-normal">
                         {brand.name}
                       </h1>
@@ -248,7 +248,7 @@ export function BrandDetailPage({ slug }: { slug: string }) {
                     </p>
 
                     {/* Line 3: Stats */}
-                    <div className="flex items-center gap-2 text-[12px] text-muted pt-0.5">
+                    <div className="flex items-center justify-center lg:justify-start gap-2 text-[12px] text-muted pt-0.5">
                       <span className="text-[#1c1815]">{brand.followers} followers</span>
                       <span className="text-sand-400">|</span>
                       <span className="inline-flex items-center gap-1 text-[#1c1815]">
@@ -260,8 +260,8 @@ export function BrandDetailPage({ slug }: { slug: string }) {
                   </div>
                 </div>
 
-                {/* Buttons starting from a NEW ROW directly aligned with the left */}
-                <div className="flex items-center gap-3 pt-1">
+                {/* Buttons starting from a NEW ROW directly aligned with center on mobile, left on desktop */}
+                <div className="flex items-center justify-center lg:justify-start gap-3 pt-1 w-full">
                   <button
                     type="button"
                     aria-pressed={isFollowing}
@@ -321,18 +321,18 @@ export function BrandDetailPage({ slug }: { slug: string }) {
           </div>
         </section>
 
-        {/* 4 TRUST / PERK BADGES */}
+        {/* 4 TRUST / PERK BADGES (Horizontal scrollable on mobile/tablet, grid on lg desktop) */}
         <section aria-label="Brand perks" className="border-b border-line bg-white py-4">
           <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 sm:gap-6">
+            <div className="flex items-center gap-6 overflow-x-auto no-scrollbar lg:grid lg:grid-cols-4 lg:gap-6 py-1">
               {TRUST_PERKS.map((perk, idx) => (
-                <div key={idx} className="flex items-center gap-3">
+                <div key={idx} className="flex shrink-0 items-center gap-3">
                   <div className="flex size-7 shrink-0 items-center justify-center">
                     {perk.icon}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[12px] font-medium text-[#1c1815] truncate">{perk.title}</p>
-                    <p className="text-[11px] text-muted truncate">{perk.subtitle}</p>
+                    <p className="text-[12px] font-medium text-[#1c1815] whitespace-nowrap lg:truncate">{perk.title}</p>
+                    <p className="text-[11px] text-muted whitespace-nowrap lg:truncate">{perk.subtitle}</p>
                   </div>
                 </div>
               ))}
@@ -340,8 +340,8 @@ export function BrandDetailPage({ slug }: { slug: string }) {
           </div>
         </section>
 
-        {/* FEATURE BANNER: Éclat Lumière (Reduced height, black button, compact) */}
-        <section aria-label="Feature collection banner" className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 lg:px-10">
+        {/* FEATURE BANNER: Éclat Lumière (Hidden on mobile and tablet, visible on lg desktop) */}
+        <section aria-label="Feature collection banner" className="hidden lg:block mx-auto max-w-[1440px] px-4 py-5 sm:px-6 lg:px-10">
           <div className="relative isolate min-h-[220px] sm:min-h-[240px] overflow-hidden rounded-xs bg-[#e8ded3] border border-[#e2d5c5]">
             <Image
               src={eclatLumiereImg}
@@ -432,13 +432,13 @@ export function BrandDetailPage({ slug }: { slug: string }) {
                   className="group relative flex flex-col overflow-hidden rounded-xs border border-[#eee7de] bg-[#fbf9f6] transition-shadow hover:shadow-sm"
                 >
                   {/* Image Container with compact height */}
-                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#f4eee6]">
+                  <div className="relative aspect-[4/3] w-full">
                     <Image
                       src={prod.image}
                       alt={prod.name}
                       fill
                       sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
-                      className="object-contain p-2 transition-transform duration-300 group-hover:scale-105"
+                      className="object-cover"
                     />
 
                     {/* Badge */}
@@ -503,7 +503,7 @@ export function BrandDetailPage({ slug }: { slug: string }) {
         <section aria-label="Crafted with intention" className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 lg:px-10">
           <div className="relative isolate overflow-hidden rounded-xs bg-[#f6ede4] border border-[#e5d8cb] min-h-[160px] sm:min-h-[175px] flex items-center">
             {/* Image extending across left half */}
-            <div className="absolute inset-y-0 left-0 w-full sm:w-[50%] lg:w-[45%] -z-20">
+            <div className="absolute inset-y-0 left-0 w-full sm:w-[50%] lg:w-[60%]">
               <Image
                 src={craftedImg}
                 alt="Jewellery crafted with intention"
@@ -552,7 +552,7 @@ export function BrandDetailPage({ slug }: { slug: string }) {
           </div>
         </section>
 
-        {/* SIGNATURE COLLECTIONS (Full card background image with seamless fade and text on top) */}
+        {/* SIGNATURE COLLECTIONS (Horizontal scrollable on mobile/tablet, grid on lg desktop) */}
         <section id="signature-collections" aria-labelledby="sig-heading" className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 lg:px-10 scroll-mt-14">
           <div className="mb-3">
             <h2 id="sig-heading" className="font-serif text-2xl sm:text-2xl text-[#1c1815]">
@@ -560,22 +560,22 @@ export function BrandDetailPage({ slug }: { slug: string }) {
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2 sm:pb-3 lg:grid lg:grid-cols-3 lg:overflow-visible">
             {brand.signatureCollections.map((col, idx) => {
               const colImage = idx === 0 ? signature1 : idx === 1 ? signature2 : signature3;
               return (
                 <div
                   key={col.id}
-                  className="group relative isolate flex flex-col justify-between overflow-hidden rounded-xs border border-[#eee5da] bg-[#f7efe6] min-h-[145px] sm:min-h-[155px] p-5 transition-shadow hover:shadow-sm"
+                  className="group relative isolate flex flex-col justify-between overflow-hidden rounded-xs border border-[#eee5da] bg-[#f7efe6] min-h-[145px] sm:min-h-[155px] p-5 transition-shadow hover:shadow-sm shrink-0 w-[270px] sm:w-[320px] lg:w-auto"
                 >
                   {/* Image seamlessly filling right side of card */}
-                  <div className="absolute inset-y-0 right-0 w-[65%] sm:w-[58%] -z-20">
+                  <div className="w-full">
                     <Image
                       src={colImage}
                       alt={col.title}
                       fill
                       sizes="(min-width: 1024px) 25vw, (min-width: 640px) 40vw, 100vw"
-                      className="object-cover object-center transition-transform duration-500 group-hover:scale-105"
+                      className="object-cover"
                     />
                   </div>
                   {/* Soft gradient from cream to transparent */}
@@ -606,17 +606,17 @@ export function BrandDetailPage({ slug }: { slug: string }) {
           </div>
         </section>
 
-        {/* ABOUT [BRAND NAME] SECTION (Title on its own, then single horizontal row with Image, Text, and 4 Icons) */}
+        {/* ABOUT [BRAND NAME] SECTION (Centered on mobile/tablet, single horizontal row on lg desktop) */}
         <section id="about-brand" aria-labelledby="about-heading" className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-10 scroll-mt-14">
-          <div className="mb-3">
+          <div className="mb-3 text-center lg:text-left">
             <h2 id="about-heading" className="font-serif text-2xl sm:text-2xl text-[#1c1815]">
               About {brand.name}
             </h2>
           </div>
 
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6 py-2">
-            {/* Left: Landscape Rectangular Image (about1) */}
-            <div className="relative w-full sm:w-48 lg:w-56 h-28 sm:h-30 shrink-0 overflow-hidden rounded-xs bg-[#222]">
+          <div className="flex flex-col items-center text-center lg:flex-row lg:items-center lg:justify-between lg:text-left gap-5 sm:gap-6 py-2">
+            {/* Landscape Rectangular Image (about1) */}
+            <div className="relative w-full sm:w-64 lg:w-56 h-36 sm:h-40 lg:h-30 shrink-0 overflow-hidden rounded-xs bg-[#222]">
               <Image
                 src={about1}
                 alt={`${brand.name} atelier`}
@@ -626,8 +626,8 @@ export function BrandDetailPage({ slug }: { slug: string }) {
               />
             </div>
 
-            {/* Center: Story Text + Black Button */}
-            <div className="flex-1 max-w-xl">
+            {/* Story Text + Black Button (Centered on mobile/tablet) */}
+            <div className="flex-1 max-w-xl flex flex-col items-center lg:items-start">
               <p className="text-[12px] sm:text-[13px] leading-relaxed text-[#4d443d]">
                 {brand.aboutText}
               </p>
@@ -642,10 +642,10 @@ export function BrandDetailPage({ slug }: { slug: string }) {
               </div>
             </div>
 
-            {/* Right: 4 Horizontal Stat/Metric Items in one line */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-5 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-[#eee5da]">
+            {/* 4 Horizontal Stat/Metric Items (Centered on mobile/tablet, aligned on lg desktop) */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-5 shrink-0 pt-3 lg:pt-0 border-t lg:border-t-0 border-[#eee5da] w-full lg:w-auto justify-items-center lg:justify-items-start">
               {/* Item 1: Calendar */}
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5 text-left">
                 <svg className="size-5 shrink-0 text-[#1c1815]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
                   <rect x="3" y="4" width="18" height="18" rx="2" />
                   <line x1="16" y1="2" x2="16" y2="6" />
@@ -659,7 +659,7 @@ export function BrandDetailPage({ slug }: { slug: string }) {
               </div>
 
               {/* Item 2: Monument / Eiffel Tower */}
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5 text-left">
                 <svg className="size-5 shrink-0 text-[#1c1815]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
                   <path d="M12 2v20M6 22l6-18 6 18M7.5 17h9M9 12h6" />
                 </svg>
@@ -670,7 +670,7 @@ export function BrandDetailPage({ slug }: { slug: string }) {
               </div>
 
               {/* Item 3: Leaf */}
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5 text-left">
                 <LeafIcon width={19} height={19} className="shrink-0 text-[#1c1815]" />
                 <div className="text-[11px] leading-tight">
                   <p className="text-muted">Responsible</p>
@@ -679,7 +679,7 @@ export function BrandDetailPage({ slug }: { slug: string }) {
               </div>
 
               {/* Item 4: People / Community */}
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5 text-left">
                 <svg className="size-5 shrink-0 text-[#1c1815]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
                   <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
                   <circle cx="9" cy="7" r="4" />
