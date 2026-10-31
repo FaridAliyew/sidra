@@ -4,7 +4,6 @@ import { FollowedBrands, RecentlyViewed } from "@/components/account/ProductStri
 import WishlistCard from "@/components/account/WishlistCard";
 import { recentOrder } from "@/components/account/data";
 
-
 export default function AccountOverviewPage() {
   return (
     <>

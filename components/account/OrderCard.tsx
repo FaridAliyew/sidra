@@ -13,7 +13,6 @@ export default function OrderCard({ order }: { order: Order }) {
           <p className="flex items-center gap-2 text-sm font-semibold">
             #{order.id}
             <span className="inline-flex items-center gap-1.5 rounded bg-ok-bg px-1.5 py-0.5 text-[10px] font-medium text-ok-fg">
-              {/* Sadə və təmiz SVG nöqtə və ya Icons.tsx-dən uyğun ikon */}
               <span className="h-2 w-2 rounded-full bg-current" aria-hidden /> 
               {order.status}
             </span>
