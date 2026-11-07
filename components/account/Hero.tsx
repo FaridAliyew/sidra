@@ -3,11 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { user } from "./data";
+import { getOrderDetails } from "./orders/details-data";
 
 interface HeroContent {
   title: string;
   description: string;
-  crumb?: string; // breadcrumb-un son hissəsi (overview üçün yoxdur)
+  strong?: string; // qalın sətir, məsələn "Order #SID-284731"
+  crumb?: string;
+  parent?: { label: string; href: string };
   welcome?: boolean;
 }
 
@@ -25,9 +28,24 @@ const CONTENT: Record<string, HeroContent> = {
   },
 };
 
+function orderDetailsContent(id: string): HeroContent {
+  const order = getOrderDetails(id);
+  return {
+    title: "Order Details",
+    strong: `Order #${id}`,
+    description: order ? `Placed on ${order.placedOn}` : "",
+    crumb: "Order Details",
+    parent: { label: "Orders", href: "/account/orders" },
+  };
+}
+
 export default function Hero() {
   const pathname = usePathname();
-  const content = CONTENT[pathname] ?? DEFAULT_CONTENT;
+  const orderId = pathname.startsWith("/account/orders/")
+    ? decodeURIComponent(pathname.split("/")[3] ?? "")
+    : "";
+  const content =
+    CONTENT[pathname] ?? (orderId ? orderDetailsContent(orderId) : DEFAULT_CONTENT);
 
   return (
     <div className="relative flex min-h-[164px] items-center overflow-hidden bg-gradient-to-r from-sand via-[#EADFD2] to-[#D9C3AE] sm:min-h-[212px]">
@@ -38,6 +56,12 @@ export default function Hero() {
           {content.crumb ? (
             <>
               <Link href="/account">My Account</Link> <span aria-hidden>›</span>{" "}
+              {content.parent && (
+                <>
+                  <Link href={content.parent.href}>{content.parent.label}</Link>{" "}
+                  <span aria-hidden>›</span>{" "}
+                </>
+              )}
               <span aria-current="page">{content.crumb}</span>
             </>
           ) : (
@@ -48,7 +72,12 @@ export default function Hero() {
         {content.welcome && (
           <p className="mt-1 font-serif text-lg sm:text-xl">Welcome back, {user.firstName}</p>
         )}
-        <p className="mt-1 max-w-xs text-xs text-muted sm:max-w-sm sm:text-sm">{content.description}</p>
+        {content.strong && (
+          <p className="mt-1 text-base font-semibold text-ink sm:text-lg">{content.strong}</p>
+        )}
+        {content.description && (
+          <p className="mt-1 max-w-xs text-xs text-muted sm:max-w-sm sm:text-sm">{content.description}</p>
+        )}
       </div>
     </div>
   );
