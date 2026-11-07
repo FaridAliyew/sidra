@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { TopBar } from "../layout/TopBar";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
@@ -20,8 +21,43 @@ import {
 import { useCartWishlist } from "@/context/CartWishlistContext";
 
 import ring1 from "@/app/images/ring1.png";
+import ring2 from "@/app/images/ring2.png";
+import ring4 from "@/app/images/ring4.png";
+import ring5 from "@/app/images/ring5.png";
+import ring6 from "@/app/images/ring6.png";
+import diamondsImg from "@/app/images/diamonds.png";
+import gemstonesImg from "@/app/images/gemstones.png";
 import ring3 from "@/app/images/ring3.png";
 import pearis from "@/app/images/pearis.png";
+
+function resolveProductImage(item: any, cartList?: any[], fallbackIdx: number = 0) {
+  if (item?.image) {
+    if (typeof item.image === "string" && item.image.trim().length > 0) return item.image;
+    if (typeof item.image === "object" && item.image?.src) return item.image;
+  }
+  if (Array.isArray(cartList) && cartList.length > 0) {
+    const matched = cartList.find(
+      (c) =>
+        (c.id && item?.id && c.id === item.id) ||
+        (c.name && item?.name && c.name.toLowerCase().trim() === item.name.toLowerCase().trim())
+    );
+    if (matched?.image) return matched.image;
+  }
+  const name = (item?.name || "").toLowerCase().trim();
+  if (name.includes("ruby") || name.includes("cluster")) return ring1;
+  if (name.includes("emerald signet") || name.includes("signet") || name.includes("bold")) return ring4;
+  if (name.includes("tennis") || name.includes("bracelet")) return ring2;
+  if (name.includes("heart") || name.includes("pendant")) return ring5;
+  if (name.includes("solitaire")) return ring1;
+  if (name.includes("drop") || name.includes("pearl") || name.includes("earring")) return pearis;
+  if (name.includes("clover") || name.includes("malachite")) return ring3;
+  if (name.includes("stack") || name.includes("curved") || name.includes("band")) return ring6;
+  if (name.includes("necklace")) return gemstonesImg;
+  if (name.includes("diamond")) return diamondsImg;
+
+  const fallbacks = [ring1, ring4, ring2, ring5, ring3, pearis, ring6, diamondsImg];
+  return fallbacks[fallbackIdx % fallbacks.length];
+}
 
 /* ------------------------------------------------------------------ */
 /* Inline Helper Icons                                                 */
@@ -206,6 +242,7 @@ const DEFAULT_SELLERS: ReviewSellerGroup[] = [
 /* COMPONENT                                                           */
 /* ================================================================== */
 export function ReviewPage() {
+  const router = useRouter();
   const { cart } = useCartWishlist();
 
   const [address, setAddress] = useState<AddressData>(DEFAULT_ADDRESS);
@@ -253,15 +290,13 @@ export function ReviewPage() {
       return persistedSellers.map((seller: any, idx: number) => {
         const meta = SELLER_SUBTITLES[seller.sellerName] || { subtitle: seller.sellerName, location: "Türkiye" };
         const mappedItems: ReviewItem[] = (seller.items || []).map((it: any) => {
-          // Try to find matching image from cart
-          const cartMatch = cart?.find((c) => c.id === it.id);
           return {
             id: it.id,
             name: it.name,
             brand: seller.sellerName,
             price: it.price,
             specs: it.specs || "18K Gold",
-            image: cartMatch?.image || (idx === 0 ? ring1 : idx === 1 ? ring3 : pearis),
+            image: resolveProductImage(it, cart, idx * 3),
             quantity: it.quantity || 1,
             sku: `${seller.sellerName.substring(0, 3).toUpperCase()}-${it.id.slice(-3).toUpperCase()}`,
           };
@@ -314,6 +349,47 @@ export function ReviewPage() {
 
   const totalSellerCount = sellerGroups.length;
   const totalItemCount = sellerGroups.reduce((a, s) => a + s.items.reduce((b, it) => b + it.quantity, 0), 0);
+
+  const handleOrderAndPay = () => {
+    if (!agreed) return;
+
+    try {
+      const allItems: any[] = [];
+      sellerGroups.forEach((s) => {
+        s.items.forEach((it) => {
+          allItems.push({
+            id: it.id,
+            brand: s.sellerName,
+            name: it.name,
+            specs: it.specs,
+            quantity: it.quantity,
+            price: it.price,
+            image: it.image,
+          });
+        });
+      });
+
+      const confirmedPayload = {
+        orderId: `SID-${Math.floor(200000 + Math.random() * 800000)}`,
+        orderDate: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
+        expectedDelivery: "25 – 28 Sep",
+        email: "you@email.com",
+        address,
+        payment,
+        items: allItems,
+        subtotal: sellerGroups.reduce((acc, s) => acc + s.itemsSubtotal, 0),
+        deliveryFee: sellerGroups.reduce((acc, s) => acc + s.deliveryFee, 0),
+        estimatedTaxes: sellerGroups.reduce((acc, s) => acc + s.tax, 0),
+        total: grandTotal,
+      };
+
+      localStorage.setItem("sidra_confirmed_order", JSON.stringify(confirmedPayload));
+    } catch {
+      // ignore
+    }
+
+    router.push("/order-confirmed");
+  };
 
   return (
     <>
@@ -1023,6 +1099,7 @@ export function ReviewPage() {
               <button
                 type="button"
                 disabled={!agreed}
+                onClick={handleOrderAndPay}
                 className={`w-full lg:w-auto rounded-full px-8 py-3.5 text-[14px] font-semibold shadow-md transition-all active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap ${
                   agreed
                     ? "bg-ink text-white hover:bg-neutral-800"

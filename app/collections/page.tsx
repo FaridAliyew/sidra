@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { CollectionsPage } from "@/components/collections/CollectionsPage";
 
@@ -8,5 +9,9 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <CollectionsPage />;
+  return (
+    <Suspense fallback={null}>
+      <CollectionsPage />
+    </Suspense>
+  );
 }
