@@ -103,12 +103,13 @@ export function OrderDetailsView({ order }: { order: OrderDetails }) {
       <Timeline steps={order.steps} current={order.currentStep} />
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <button type="button" className={btnDark}>Track Order <ArrowRightIcon width={16} height={16} /></button>
+        <Link href={`/account/orders/${order.id}/track`} className={btnDark}>
+            Track Order <ArrowRightIcon width={16} height={16} />
+        </Link>
         <button type="button" className={btnLight}><DownloadIcon width={16} height={16} /> Download Invoice</button>
-      </div>
+        </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-        {/* Left column */}
         <div className="space-y-4 lg:space-y-6">
           <section aria-labelledby="items-title" className={card}>
             <h3 id="items-title" className="font-serif text-lg text-ink">Order Items ({order.items.length})</h3>
@@ -187,7 +188,6 @@ export function OrderDetailsView({ order }: { order: OrderDetails }) {
         </aside>
       </div>
 
-      {/* Desktop banner */}
       <section className="hidden items-center justify-between rounded-xl bg-gradient-to-r from-sand via-[#EADFD2] to-[#D9C3AE] p-8 lg:flex">
         <div>
           <h3 className="font-serif text-3xl leading-tight text-ink">Every piece<br />has a further story.</h3>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import type { Order, OrderAction, OrderActionId } from "./types";
 import { STATUS_ACTIONS } from "./data";
 import { StatusBadge } from "./StatusBadge";
@@ -16,7 +17,7 @@ const fmtDate = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 
 const btn =
-  "inline-flex h-10 w-full items-center justify-center rounded-md border px-3 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
+  "inline-flex h-10 w-full items-center justify-center gap-2 rounded-md border px-3 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
 const btnPrimary = `${btn} border-ink bg-ink text-white hover:bg-ink/85`;
 const btnGhost = `${btn} border-ink/80 bg-white text-ink hover:bg-sand`;
 
@@ -31,6 +32,7 @@ export function OrderCard({ order, onAction }: Props) {
     <button key={a.id} type="button" onClick={() => onAction?.(a.id, order)}
       className={`${a.primary ? btnPrimary : btnGhost} ${extra}`}>
       {a.label}
+      {a.id === "track" && <span aria-hidden>→</span>}
     </button>
   );
 
@@ -60,17 +62,17 @@ export function OrderCard({ order, onAction }: Props) {
           <span className="text-base font-semibold text-ink md:text-lg">{fmtMoney(order.total, order.currency)}</span>
         </p>
 
-        {/* ChevronRight SVG İkonu */}
-        <svg className="hidden size-4 text-ink md:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-        </svg>
+        <Link href={`/account/orders/${order.id}`} aria-label={`View order ${order.id}`} className="hidden text-ink md:block">
+          <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </Link>
       </header>
 
       <ul className="mt-4 flex gap-3 md:gap-5">
         {order.items.map((item) => (
           <li key={item.id} className="flex min-w-0 items-center gap-3 md:flex-1 md:max-w-[33%]">
             <div className="size-16 shrink-0 overflow-hidden rounded-lg bg-sand sm:size-20 md:size-[72px]">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={item.image} alt={`${item.brand} ${item.name}`} className="size-full object-cover" loading="lazy" />
             </div>
             <div className="hidden min-w-0 text-xs leading-snug md:block">
@@ -95,9 +97,8 @@ export function OrderCard({ order, onAction }: Props) {
         {overflow.length > 0 && (
           <>
             <button type="button" aria-expanded={moreOpen} onClick={() => setMoreOpen((v) => !v)}
-              className={`${btnGhost} mt-2 gap-1`}>
+              className={`${btnGhost} mt-2`}>
               More actions
-              {/* ChevronDown SVG İkonu */}
               <svg className={`size-4 transition-transform ${moreOpen ? "rotate-180" : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
               </svg>
