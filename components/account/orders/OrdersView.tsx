@@ -56,6 +56,7 @@ export function OrdersView({ orders = ORDERS }: { orders?: Order[] }) {
   const handleAction = (action: OrderActionId, order: Order) => {
     if (action === "details") router.push(`/account/orders/${order.id}`);
     if (action === "track") router.push(`/account/orders/${order.id}/track`);
+    if (action === "cancel") router.push(`/account/orders/${order.id}/cancel`);
   };
 
   return (
