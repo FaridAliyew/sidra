@@ -13,9 +13,9 @@ export function CookieBanner({ onAcceptAll, onRejectNonEssential, onManage, onDi
     <div
       role="region"
       aria-label="Cookie consent"
-      className="fixed inset-x-0 bottom-0 z-[90] sm:p-3 lg:p-4"
+      className="fixed inset-x-0 bottom-0 z-90 sm:p-3 lg:p-4"
     >
-      <div className="relative mx-auto max-w-[1360px] rounded-t-2xl border border-line bg-white px-4 pt-3 pb-5 shadow-[0_-8px_40px_rgba(22,20,18,0.16)] sm:rounded-xl sm:px-5 sm:py-4 lg:flex lg:items-center lg:gap-5 lg:py-4">
+      <div className="relative mx-auto max-w-340 rounded-t-2xl border border-line bg-white px-4 pt-3 pb-5 shadow-[0_-8px_40px_rgba(22,20,18,0.16)] sm:rounded-xl sm:px-5 sm:py-4 lg:flex lg:items-center lg:gap-5 lg:py-4">
         {/* mobile grab handle */}
         <span aria-hidden className="mx-auto mb-3 block h-1 w-10 rounded-full bg-sand-300 sm:hidden" />
 
@@ -44,7 +44,7 @@ export function CookieBanner({ onAcceptAll, onRejectNonEssential, onManage, onDi
           </div>
         </div>
 
-        <div className="mt-4 flex flex-col gap-2.5 sm:grid sm:grid-cols-2 lg:mt-0 lg:w-[400px] lg:shrink-0 lg:pr-9">
+        <div className="mt-4 flex flex-col gap-2.5 sm:grid sm:grid-cols-2 lg:mt-0 lg:w-100 lg:shrink-0 lg:pr-9">
           <button
             type="button"
             onClick={onAcceptAll}
