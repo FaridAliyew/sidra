@@ -150,15 +150,16 @@ export function Header({ hideMobileTagline = false }: { hideMobileTagline?: bool
 
             {/* Desktop Auth Section */}
             {currentUser ? (
-              <div
+              <Link
+                href="/return"
                 title={currentUser.firstName}
-                className="hidden h-10 items-center gap-2 rounded-full px-3.5 text-[12.5px] font-medium text-ink bg-cream-100/80 border border-line/60 lg:flex"
+                className="hidden h-10 items-center gap-2 rounded-full px-3.5 text-[12.5px] font-medium text-ink bg-cream-100/80 border border-line/60 hover:bg-cream-200 transition-colors lg:flex cursor-pointer shadow-2xs"
               >
                 <UserIcon width={18} height={18} className="shrink-0 text-ink" />
                 <span className="max-w-[100px] xl:max-w-[140px] truncate">
                   {currentUser.firstName}
                 </span>
-              </div>
+              </Link>
             ) : (
               <>
                 <Link
@@ -275,7 +276,11 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
           {currentUser ? (
             <>
               {/* User Icon + Firstname with ellipsis if long */}
-              <div className="flex h-11 items-center justify-center gap-2 rounded-full border border-line bg-white px-3 text-sm font-medium text-ink shadow-2xs">
+              <Link
+                href="/return"
+                onClick={onClose}
+                className="flex h-11 items-center justify-center gap-2 rounded-full border border-line bg-white px-3 text-sm font-medium text-ink shadow-2xs hover:bg-cream-100 transition-colors cursor-pointer"
+              >
                 <UserIcon width={18} height={18} className="shrink-0 text-ink" />
                 <span
                   className="max-w-[85px] sm:max-w-[110px] truncate"
@@ -283,7 +288,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
                 >
                   {currentUser.firstName}
                 </span>
-              </div>
+              </Link>
 
               {/* Logout Button in place of Join Sidra */}
               <button

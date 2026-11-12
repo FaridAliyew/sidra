@@ -60,7 +60,7 @@ export function ReturnFaq() {
             return (
               <div
                 key={item.id}
-                className="rounded-xl border border-line/60 bg-cream-50 overflow-hidden transition-all duration-200"
+                className="rounded-sm bg-white overflow-hidden transition-all duration-200"
               >
                 <button
                   type="button"
@@ -96,7 +96,7 @@ export function ReturnFaq() {
             return (
               <div
                 key={item.id}
-                className="rounded-xl border border-line/60 bg-cream-50 overflow-hidden transition-all duration-200"
+                className="rounded-sm bg-white overflow-hidden transition-all duration-200"
               >
                 <button
                   type="button"

@@ -3,7 +3,7 @@ import { ArrowRightIcon, InfoIcon } from "@/components/Icons";
 
 export function ReturnEligibility() {
   return (
-    <section className="rounded-xl sm:rounded-2xl border border-line/70 bg-[#faf6f0] p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
+    <section className="rounded-sm bg-white p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
       <div className="flex items-start gap-3 flex-1">
         <div className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-sand-200 text-ink">
           <InfoIcon className="w-3.5 h-3.5" />

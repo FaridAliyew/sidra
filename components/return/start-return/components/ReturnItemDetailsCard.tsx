@@ -1,5 +1,6 @@
 import React from "react";
 import Image from "next/image";
+import { useAuth } from "@/context/AuthContext";
 import {
   FileTextIcon,
   TruckIcon,
@@ -16,8 +17,12 @@ interface ReturnItemDetailsCardProps {
 export function ReturnItemDetailsCard({
   showRefundMethod = true,
 }: ReturnItemDetailsCardProps) {
+  const { currentUser } = useAuth();
+  const customerName = currentUser
+    ? `${currentUser.firstName} ${currentUser.lastName || ""}`.trim()
+    : "John Doe";
   return (
-    <div className="rounded-sm border border-line/70 bg-cream-50 p-5 sm:p-6 space-y-4">
+    <div className="rounded-sm border border-[#d5c7b5] bg-cream-50 p-5 sm:p-6 space-y-4 shadow-2xs">
       <h3 className="text-base sm:text-lg font-serif font-normal text-ink">
         Return Details
       </h3>
@@ -83,7 +88,7 @@ export function ReturnItemDetailsCard({
           <div>
             <p className="font-medium text-ink">Pickup Address</p>
             <p className="text-[11px] text-ink-soft font-medium mt-0.5">
-              John Doe
+              {customerName}
             </p>
             <p className="text-[11px] text-muted leading-relaxed">
               Yıldız Mah., Çırağan Cad. No:12 Daire:5<br />

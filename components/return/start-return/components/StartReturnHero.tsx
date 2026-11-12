@@ -19,49 +19,50 @@ export function StartReturnHero({
   onBack,
 }: StartReturnHeroProps) {
   return (
-    <section className="relative overflow-hidden border border-line/70 bg-[#ecd9c7]">
+    <section className="relative overflow-hidden rounded-sm bg-[#faf6f1] min-h-[260px] sm:min-h-[300px] md:min-h-[340px] flex w-full">
       {/* Background image (100%) */}
       <Image
         src={heroSecImg}
         alt="Sidra Fine Jewellery"
         fill
         priority
-        className="object-cover object-center"
+        className="object-cover object-right md:object-center"
       />
 
-      {/* Overlay for text readability */}
-      <div className="absolute inset-0 bg-gradient-to-r from-[#f4ebe1]/95 via-[#f4ebe1]/70 to-transparent" />
+      {/* Overlay for text readability: #faf6f1 rənginə uyğunlaşdırılmış gradient */}
+      <div className="absolute inset-0 bg-gradient-to-r from-[#faf6f1] via-[#faf6f1]/85 to-transparent" />
 
       {/* Content */}
-      <div className="relative z-10 px-6 py-5 sm:px-8 sm:py-6 lg:px-10 flex flex-col gap-6 max-w-2xl">
-        {/* Breadcrumb Navigation */}
+      <div className="relative z-10 flex-1 px-6 pt-6 pb-6 sm:px-8 sm:pt-8 sm:pb-8 lg:px-10 lg:pt-10 lg:pb-10 flex flex-col justify-center max-w-2xl">
+        {/* Breadcrumb Navigation (AccountSidebar-ın yuxarı kənarı ilə eyni xətt/hündürlükdə) */}
         <nav
           aria-label="Breadcrumb"
-          className="text-xs text-muted flex flex-wrap items-center gap-1.5"
+          className="mb-4 sm:mb-5 text-xs text-muted flex flex-wrap items-center gap-1.5"
         >
           <Link href="/" className="hover:text-ink transition-colors">
             Home
           </Link>
-          <span>&gt;</span>
-          <span className="hover:text-ink transition-colors cursor-pointer">
+          <span aria-hidden="true">&gt;</span>
+          <Link href="/return" className="hover:text-ink transition-colors">
             My Account
-          </span>
-          <span>&gt;</span>
-          <span className="hover:text-ink transition-colors cursor-pointer">
+          </Link>
+          <span aria-hidden="true">&gt;</span>
+          <Link href="/return" className="hover:text-ink transition-colors">
             Orders
-          </span>
-          <span>&gt;</span>
+          </Link>
+          <span aria-hidden="true">&gt;</span>
           <span className="text-muted hover:text-ink transition-colors cursor-pointer">
             {ORDER_DATA.orderNumber}
           </span>
-          <span>&gt;</span>
+          <span aria-hidden="true">&gt;</span>
           {onBack ? (
-            <span
+            <button
+              type="button"
               onClick={onBack}
-              className="hover:text-ink transition-colors cursor-pointer"
+              className="text-muted hover:text-ink transition-colors cursor-pointer"
             >
               Start a Return
-            </span>
+            </button>
           ) : (
             <span className={stepName ? "text-muted" : "text-ink font-medium"}>
               Start a Return
@@ -69,19 +70,19 @@ export function StartReturnHero({
           )}
           {stepName && (
             <>
-              <span>&gt;</span>
+              <span aria-hidden="true">&gt;</span>
               <span className="text-ink font-medium">{stepName}</span>
             </>
           )}
         </nav>
 
         {/* Hero Title & Subtitle */}
-        <div>
-          <h1 className="text-3xl sm:text-4xl font-serif font-normal text-ink tracking-tight">
+        <div className="space-y-2">
+          <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-serif font-normal text-ink tracking-tight leading-tight">
             {title}
           </h1>
           {subtitle && (
-            <p className="mt-2 text-xs sm:text-[13px] text-muted max-w-lg leading-relaxed">
+            <p className="text-sm sm:text-base font-normal text-muted max-w-xl leading-relaxed">
               {subtitle}
             </p>
           )}

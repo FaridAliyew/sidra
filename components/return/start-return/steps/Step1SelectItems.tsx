@@ -26,70 +26,91 @@ export function Step1SelectItems({
   return (
     <div className="space-y-6 sm:space-y-8">
       {/* --- ORDER SUMMARY CARD --- */}
-      <div className="rounded-sm border border-line/70 bg-cream-50 p-5 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-line/60">
-          <div className="flex items-center gap-2.5">
-            <PackageIcon className="w-4 h-4 text-ink" />
-            <div>
-              <span className="font-semibold text-xs sm:text-sm text-ink mr-2">
-                {ORDER_DATA.orderNumber}
-              </span>
-              <span className="text-xs text-muted">
-                Placed on {ORDER_DATA.placedDate}
-              </span>
-            </div>
-          </div>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-medium">
-            <CheckIcon className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Delivered</span>
-          </span>
+      <div className="rounded-sm bg-white p-5 sm:p-6 space-y-4">
+        {/* Title və altında ayrılma xətti */}
+        <div className="pb-3 border-b border-line/60">
+          <h2 className="text-base sm:text-lg font-serif font-normal text-ink">
+            Order Summary
+          </h2>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1 text-xs text-muted">
-          <div className="flex items-start gap-2.5">
-            <TruckIcon className="w-4 h-4 text-ink shrink-0 mt-0.5" />
-            <div>
-              <p className="font-medium text-ink">Delivered on</p>
-              <p className="text-[11px] sm:text-xs text-muted mt-0.5">
-                {ORDER_DATA.deliveredDate}
-              </p>
+        {/* 2-Column Responsive Layout: Ortadan yüngül rəngdə şaquli ayrılma xətti ilə */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 pt-1">
+          {/* Sol sütun: Sifariş nömrəsi, Çatdırılma və Ünvan (alt-alta) */}
+          <div className="space-y-4 md:pr-6">
+            {/* Order Card info: Order #SID-281990 və altında Placed on tarixi */}
+            <div className="flex items-start gap-2.5">
+              <PackageIcon className="w-4 h-4 text-ink shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="font-semibold text-xs sm:text-sm text-ink leading-tight">
+                  {ORDER_DATA.orderNumber}
+                </p>
+                <p className="text-[11px] sm:text-xs text-muted">
+                  Placed on {ORDER_DATA.placedDate}
+                </p>
+              </div>
+            </div>
+
+            {/* Car (Truck) icon & Delivered on */}
+            <div className="flex items-start gap-2.5">
+              <TruckIcon className="w-4 h-4 text-ink shrink-0 mt-0.5" />
+              <div>
+                <p className="font-medium text-xs text-ink">Delivered on</p>
+                <p className="text-[11px] sm:text-xs text-muted mt-0.5">
+                  {ORDER_DATA.deliveredDate}
+                </p>
+              </div>
+            </div>
+
+            {/* Location (MapPin) & Delivery Address */}
+            <div className="flex items-start gap-2.5">
+              <MapPinIcon className="w-4 h-4 text-ink shrink-0 mt-0.5" />
+              <div>
+                <p className="font-medium text-xs text-ink">Delivery Address</p>
+                <p className="text-[11px] sm:text-xs text-ink-soft mt-0.5 font-medium">
+                  {ORDER_DATA.deliveryAddress.name}
+                </p>
+                <p className="text-[11px] sm:text-xs text-muted">
+                  {ORDER_DATA.deliveryAddress.line1}
+                </p>
+                <p className="text-[11px] sm:text-xs text-muted">
+                  {ORDER_DATA.deliveryAddress.line2}
+                </p>
+              </div>
             </div>
           </div>
 
-          <div className="flex items-start gap-2.5">
-            <div className="size-4 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
-              <CheckIcon className="w-3 h-3" />
-            </div>
+          {/* Sağ sütun: Ortaya yaxın, sola hizalanmış təbii düzülüş */}
+          <div className="flex flex-col justify-start items-start gap-4 md:border-l md:border-line/60 md:pl-8 pt-4 md:pt-0 border-t md:border-t-0 border-line/50">
+            {/* Delivered Onaylanmış Badge */}
             <div>
-              <p className="font-medium text-ink">Return eligible</p>
-              <p className="text-[11px] sm:text-xs text-muted mt-0.5">
-                You can return item(s) until {ORDER_DATA.returnEligibleUntil}.
-              </p>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-medium">
+                <CheckIcon className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Delivered</span>
+              </span>
+            </div>
+
+            {/* Return Eligible */}
+            <div className="flex items-start gap-2.5">
+              <div className="size-4 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
+                <CheckIcon className="w-3 h-3" />
+              </div>
+              <div>
+                <p className="font-medium text-xs text-ink">Return eligible</p>
+                <p className="text-[11px] sm:text-xs text-muted mt-0.5 max-w-sm">
+                  You can return item(s) until {ORDER_DATA.returnEligibleUntil}.
+                </p>
+              </div>
+            </div>
+
+            {/* Return Policy Link */}
+            <div className="pt-1">
+              <span className="text-xs font-medium text-ink hover:underline cursor-pointer inline-flex items-center gap-1">
+                <span>Return policy</span>
+                <ArrowRightIcon className="w-3 h-3" />
+              </span>
             </div>
           </div>
-
-          <div className="flex items-start gap-2.5">
-            <MapPinIcon className="w-4 h-4 text-ink shrink-0 mt-0.5" />
-            <div>
-              <p className="font-medium text-ink">Delivery Address</p>
-              <p className="text-[11px] sm:text-xs text-ink-soft mt-0.5">
-                {ORDER_DATA.deliveryAddress.name}
-              </p>
-              <p className="text-[11px] sm:text-xs text-muted">
-                {ORDER_DATA.deliveryAddress.line1}
-              </p>
-              <p className="text-[11px] sm:text-xs text-muted">
-                {ORDER_DATA.deliveryAddress.line2}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="pt-2 text-right">
-          <span className="text-xs font-medium text-ink hover:underline cursor-pointer inline-flex items-center gap-1">
-            <span>Return policy</span>
-            <ArrowRightIcon className="w-3 h-3" />
-          </span>
         </div>
       </div>
 
@@ -111,10 +132,10 @@ export function Step1SelectItems({
               <div
                 key={item.id}
                 onClick={() => onToggleItem(item.id)}
-                className={`cursor-pointer rounded-sm border p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-all ${
+                className={`cursor-pointer rounded-sm p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-all ${
                   isChecked
-                    ? "border-ink bg-white shadow-2xs"
-                    : "border-line/70 bg-cream-50 hover:border-sand-400"
+                    ? "bg-white ring-1 ring-[#b87333]/30 shadow-2xs"
+                    : "bg-white/80 hover:bg-white"
                 }`}
               >
                 <div className="flex items-center gap-4">

@@ -9,7 +9,7 @@ export function HowReturnsWork() {
       </h2>
 
       {/* Stepper Card */}
-      <div className="rounded-2xl sm:rounded-3xl border border-line/60 bg-cream-50 p-4 sm:p-6 lg:p-8 overflow-hidden">
+      <div className="rounded-sm bg-white p-4 sm:p-6 lg:p-8 overflow-hidden">
         {/* Horizontal scroll container for smaller screens */}
         <div className="overflow-x-auto pb-2 sm:pb-0 scrollbar-none">
           <div className="relative min-w-[580px] sm:min-w-0">

@@ -16,7 +16,7 @@ export function RefundSummaryCard({
   children,
 }: RefundSummaryCardProps) {
   return (
-    <div className="rounded-sm border border-line/70 bg-cream-50 p-5 sm:p-6 space-y-4">
+    <div className="rounded-sm border border-[#d5c7b5] bg-cream-50 p-5 sm:p-6 space-y-4 shadow-2xs">
       <h3 className="text-base sm:text-lg font-serif font-normal text-ink">
         Refund Summary
       </h3>
@@ -36,7 +36,7 @@ export function RefundSummaryCard({
         </div>
       </div>
 
-      <div className="pt-3 border-t border-line/60 flex items-center justify-between">
+      <div className="pt-3 border-t border-[#d5c7b5] flex items-center justify-between">
         <span className="text-xs font-semibold text-ink">Total refund</span>
         <span className="text-lg sm:text-xl font-bold text-ink">{totalRefund}</span>
       </div>

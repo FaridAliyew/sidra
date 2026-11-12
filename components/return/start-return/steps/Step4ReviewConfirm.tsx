@@ -46,8 +46,8 @@ export function Step4ReviewConfirm({
       {/* Left Column: Review Cards (8 Cols) */}
       <div className="lg:col-span-8 space-y-4">
         {/* 1. Selected Item Card */}
-        <div className="rounded-2xl border border-line/70 bg-cream-50 p-5 sm:p-6 space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-line/60">
+        <div className="rounded-sm border border-[#d5c7b5] bg-cream-50 p-5 sm:p-6 space-y-3 shadow-2xs">
+          <div className="flex items-center justify-between pb-2 border-b border-[#d5c7b5]">
             <h3 className="font-semibold text-xs sm:text-sm text-ink">
               Selected Item
             </h3>
@@ -64,7 +64,7 @@ export function Step4ReviewConfirm({
             {activeItems.map((item) => (
               <div key={item.id} className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3.5">
-                  <div className="relative size-14 rounded-xl overflow-hidden bg-cream-200 shrink-0 border border-line/60">
+                  <div className="relative size-14 rounded-sm overflow-hidden bg-cream-200 shrink-0 border border-[#d5c7b5]">
                     <Image
                       src={item.image}
                       alt={item.name}
@@ -90,7 +90,7 @@ export function Step4ReviewConfirm({
         </div>
 
         {/* 2. Return Reason Card */}
-        <div className="rounded-2xl border border-line/70 bg-cream-50 p-5 sm:p-6 flex items-start justify-between gap-4">
+        <div className="rounded-sm border border-[#d5c7b5] bg-cream-50 p-5 sm:p-6 flex items-start justify-between gap-4 shadow-2xs">
           <div>
             <h3 className="font-semibold text-xs sm:text-sm text-ink mb-1">
               Return Reason
@@ -110,8 +110,8 @@ export function Step4ReviewConfirm({
         </div>
 
         {/* 3. Return Method & Pickup Card */}
-        <div className="rounded-2xl border border-line/70 bg-cream-50 p-5 sm:p-6 space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-line/60">
+        <div className="rounded-sm border border-[#d5c7b5] bg-cream-50 p-5 sm:p-6 space-y-3 shadow-2xs">
+          <div className="flex items-center justify-between pb-2 border-b border-[#d5c7b5]">
             <div className="flex items-center gap-2">
               <TruckIcon className="w-4 h-4 text-ink" />
               <h3 className="font-semibold text-xs sm:text-sm text-ink">
@@ -156,7 +156,7 @@ export function Step4ReviewConfirm({
         </div>
 
         {/* 4. Return Address Card */}
-        <div className="rounded-2xl border border-line/70 bg-cream-50 p-5 sm:p-6 flex items-start justify-between gap-4">
+        <div className="rounded-sm border border-[#d5c7b5] bg-cream-50 p-5 sm:p-6 flex items-start justify-between gap-4 shadow-2xs">
           <div className="flex items-start gap-3">
             <div className="size-8 rounded-full bg-cream-200 flex items-center justify-center text-ink shrink-0 mt-0.5">
               <MapPinIcon className="w-4 h-4" />
@@ -187,8 +187,8 @@ export function Step4ReviewConfirm({
         </div>
 
         {/* 5. Refund Method Card */}
-        <div className="rounded-2xl border border-line/70 bg-cream-50 p-5 sm:p-6 space-y-2">
-          <div className="flex items-center justify-between pb-2 border-b border-line/60">
+        <div className="rounded-sm border border-[#d5c7b5] bg-cream-50 p-5 sm:p-6 space-y-2 shadow-2xs">
+          <div className="flex items-center justify-between pb-2 border-b border-[#d5c7b5]">
             <div className="flex items-center gap-2">
               <CreditCardIcon className="w-4 h-4 text-ink" />
               <h3 className="font-semibold text-xs sm:text-sm text-ink">
@@ -214,7 +214,7 @@ export function Step4ReviewConfirm({
         </div>
 
         {/* What happens next? */}
-        <div className="rounded-2xl border border-line/70 bg-cream-50 p-5 sm:p-6 space-y-4">
+        <div className="rounded-sm border border-[#d5c7b5] bg-cream-50 p-5 sm:p-6 space-y-4 shadow-2xs">
           <div>
             <h3 className="font-serif text-base sm:text-lg text-ink font-normal">
               What happens next?
@@ -237,7 +237,7 @@ export function Step4ReviewConfirm({
 
       {/* Right Column: Refund Summary (4 Cols) */}
       <div className="lg:col-span-4 space-y-4">
-        <div className="rounded-2xl border border-line/70 bg-cream-50 p-5 sm:p-6 space-y-4 sticky top-6">
+        <div className="rounded-sm border border-[#d5c7b5] bg-cream-50 p-5 sm:p-6 space-y-4 sticky top-6 shadow-2xs">
           <h2 className="text-base sm:text-lg font-serif font-normal text-ink">
             Refund Summary
           </h2>
@@ -257,13 +257,13 @@ export function Step4ReviewConfirm({
             </div>
           </div>
 
-          <div className="pt-3 border-t border-line/60 flex items-center justify-between">
+          <div className="pt-3 border-t border-[#d5c7b5] flex items-center justify-between">
             <span className="text-xs font-semibold text-ink">Total refund</span>
             <span className="text-lg font-bold text-ink">${totalRefund}</span>
           </div>
 
           {/* Notice */}
-          <div className="rounded-xl bg-[#faf6f0] border border-line/70 p-3.5 space-y-1.5 text-xs">
+          <div className="rounded-sm bg-[#faf6f0] border border-[#d5c7b5] p-3.5 space-y-1.5 text-xs shadow-2xs">
             <div className="flex items-start gap-1.5 font-semibold text-ink">
               <InfoIcon className="w-3.5 h-3.5 text-ink shrink-0 mt-0.5" />
               <span>Inspection Notice</span>
@@ -296,7 +296,7 @@ export function Step4ReviewConfirm({
             type="button"
             onClick={onConfirm}
             disabled={!isAgreed}
-            className="w-full rounded-sm bg-ink py-3 text-xs sm:text-sm font-medium text-white hover:bg-ink-soft transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2"
+            className="w-full rounded-sm border border-ink bg-ink py-3 text-xs sm:text-sm font-medium text-white hover:bg-ink-soft transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2 shadow-2xs"
           >
             <span>Confirm Return</span>
             <ArrowRightIcon className="w-3.5 h-3.5" />
@@ -306,9 +306,9 @@ export function Step4ReviewConfirm({
           <button
             type="button"
             onClick={onBack}
-            className="w-full text-xs text-muted hover:text-ink transition-colors cursor-pointer text-center pt-1"
+            className="w-full rounded-sm border border-[#d5c7b5] bg-white py-2.5 text-xs font-medium text-ink hover:bg-cream-100 transition-colors cursor-pointer text-center flex items-center justify-center gap-1.5 shadow-2xs"
           >
-            &larr; Back to Return Method
+            <span>&larr; Back to Return Method</span>
           </button>
         </div>
       </div>

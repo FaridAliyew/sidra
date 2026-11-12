@@ -69,18 +69,18 @@ export function Step6Tracking({
   return (
     <div className="space-y-6 sm:space-y-8 animate-fadeIn">
       {/* 1. Hero Banner */}
-      <section className="relative overflow-hidden border border-line/70 bg-[#ecd9c7] rounded-sm">
+      <section className="relative overflow-hidden bg-[#faf6f1] rounded-sm min-h-[260px] sm:min-h-[300px] md:min-h-[340px] flex w-full">
         <Image
           src={heroSecImg}
           alt="Sidra Fine Jewellery"
           fill
           priority
-          className="object-cover object-center"
+          className="object-cover object-right md:object-center"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#f4ebe1]/95 via-[#f4ebe1]/75 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#faf6f1] via-[#faf6f1]/85 to-transparent" />
 
-        <div className="relative z-10 px-6 py-5 sm:px-8 sm:py-6 lg:px-10 flex flex-col gap-4 max-w-2xl">
-          <nav aria-label="Breadcrumb" className="text-xs text-muted flex flex-wrap items-center gap-1.5">
+        <div className="relative z-10 flex-1 px-6 pt-6 pb-6 sm:px-8 sm:pt-8 sm:pb-8 lg:px-10 lg:pt-10 lg:pb-10 flex flex-col justify-center max-w-2xl">
+          <nav aria-label="Breadcrumb" className="mb-4 sm:mb-5 text-xs text-muted flex flex-wrap items-center gap-1.5">
             <Link href="/" className="hover:text-ink transition-colors">
               Home
             </Link>
@@ -186,33 +186,6 @@ export function Step6Tracking({
               Your refund will be sent to your original payment method after we complete the inspection.
             </p>
           </div>
-
-          {/* Action Buttons Row */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => alert("You are currently viewing live tracking updates.")}
-              className="rounded-sm bg-ink py-3 px-4 text-xs font-medium text-white hover:bg-ink-soft transition-colors flex items-center justify-center gap-1.5 text-center cursor-pointer shadow-2xs"
-            >
-              <span>Track Return</span>
-              <ArrowRightIcon className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowManageModal(true)}
-              className="rounded-sm border border-line/80 bg-white py-3 px-4 text-xs font-medium text-ink hover:bg-cream-100 transition-colors text-center cursor-pointer"
-            >
-              Manage Return
-            </button>
-
-            <Link
-              href="/contact"
-              className="rounded-sm border border-line/80 bg-white py-3 px-4 text-xs font-medium text-ink hover:bg-cream-100 transition-colors text-center cursor-pointer"
-            >
-              Contact Support
-            </Link>
-          </div>
         </div>
 
         {/* Right Column (5 Cols): Carrier, Timeline & What Next */}
@@ -301,6 +274,35 @@ export function Step6Tracking({
 
         </div>
 
+      </div>
+
+      {/* 5. Full Width Action Buttons Row - Tam enli, hər iki sütun boyu bərabər paylanmış */}
+      <div className="w-full pt-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full">
+          <button
+            type="button"
+            onClick={() => alert("You are currently viewing live tracking updates.")}
+            className="w-full rounded-sm border border-ink bg-ink py-3.5 px-4 text-xs sm:text-sm font-medium text-white hover:bg-ink-soft transition-colors flex items-center justify-center gap-2 text-center cursor-pointer shadow-2xs"
+          >
+            <span>Track Return</span>
+            <ArrowRightIcon className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowManageModal(true)}
+            className="w-full rounded-sm border border-[#d5c7b5] bg-white py-3.5 px-4 text-xs sm:text-sm font-medium text-ink hover:bg-cream-100 transition-colors text-center cursor-pointer shadow-2xs"
+          >
+            Manage Return
+          </button>
+
+          <Link
+            href="/contact"
+            className="w-full rounded-sm border border-[#d5c7b5] bg-white py-3.5 px-4 text-xs sm:text-sm font-medium text-ink hover:bg-cream-100 transition-colors text-center cursor-pointer shadow-2xs flex items-center justify-center"
+          >
+            Contact Support
+          </Link>
+        </div>
       </div>
 
       {/* Manage Return Modal (Ortaq) */}

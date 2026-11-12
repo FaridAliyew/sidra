@@ -14,7 +14,7 @@ export function ReturnInfoCards() {
             return (
               <div
                 key={card.id}
-                className="rounded-2xl border border-line/60 bg-cream-50 p-5 lg:p-6 flex flex-col justify-between hover:border-sand-400 transition-colors"
+                className="rounded-sm bg-white p-5 lg:p-6 flex flex-col justify-between transition-colors"
               >
                 <div>
                   <div className="flex items-center gap-2.5 mb-3">
@@ -51,7 +51,7 @@ export function ReturnInfoCards() {
             return (
               <div
                 key={card.id}
-                className="rounded-2xl border border-line/60 bg-cream-50 p-5 lg:p-6 flex items-center justify-between hover:border-sand-400 transition-colors"
+                className="rounded-sm bg-white p-5 lg:p-6 flex items-center justify-between transition-colors"
               >
                 <div className="max-w-md">
                   <div className="flex items-center gap-2.5 mb-2">
@@ -79,7 +79,7 @@ export function ReturnInfoCards() {
           return (
             <div
               key={item.id}
-              className="cursor-pointer rounded-xl border border-line/60 bg-cream-50 p-4 flex items-center justify-between hover:bg-white transition-colors"
+              className="cursor-pointer rounded-sm bg-white p-4 flex items-center justify-between transition-colors"
             >
               <div className="flex items-center gap-3">
                 <div className="size-9 rounded-full bg-cream-200 flex items-center justify-center text-ink shrink-0">

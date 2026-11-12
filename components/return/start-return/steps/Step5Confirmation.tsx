@@ -9,9 +9,15 @@ import {
   InfoIcon,
   MailIcon,
   ChevronRightIcon,
+  ClockIcon,
+  XCircleIcon,
+  HelpCircleIcon,
+  FileTextIcon,
+  SettingsIcon,
 } from "@/components/Icons";
 
 import heroSecImg from "@/app/images/heroSecImg.jpeg";
+import { useAuth } from "@/context/AuthContext";
 import { PostReturnStatusBar } from "../components/PostReturnStatusBar";
 import { ReturnItemDetailsCard } from "../components/ReturnItemDetailsCard";
 import { RefundSummaryCard } from "../components/RefundSummaryCard";
@@ -29,24 +35,28 @@ export function Step5Confirmation({
   orderNumber = "SID-281990",
   returnId = "RET-219804",
 }: Step5ConfirmationProps) {
+  const { currentUser } = useAuth();
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [showManageModal, setShowManageModal] = useState(false);
+
+  const userEmail = currentUser?.email || "john.doe@example.com";
+  const userFirstName = currentUser?.firstName || "John";
 
   return (
     <div className="space-y-6 sm:space-y-8 animate-fadeIn">
       {/* 1. Hero Banner */}
-      <section className="relative overflow-hidden border border-line/70 bg-[#ecd9c7] rounded-sm">
+      <section className="relative overflow-hidden bg-[#faf6f1] rounded-sm min-h-[260px] sm:min-h-[300px] md:min-h-[340px] flex w-full">
         <Image
           src={heroSecImg}
           alt="Sidra Fine Jewellery"
           fill
           priority
-          className="object-cover object-center"
+          className="object-cover object-right md:object-center"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#f4ebe1]/95 via-[#f4ebe1]/75 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#faf6f1] via-[#faf6f1]/85 to-transparent" />
 
-        <div className="relative z-10 px-6 py-5 sm:px-8 sm:py-6 lg:px-10 flex flex-col gap-4 max-w-2xl">
-          <nav aria-label="Breadcrumb" className="text-xs text-muted flex flex-wrap items-center gap-1.5">
+        <div className="relative z-10 flex-1 px-6 pt-6 pb-6 sm:px-8 sm:pt-8 sm:pb-8 lg:px-10 lg:pt-10 lg:pb-10 flex flex-col justify-center max-w-2xl">
+          <nav aria-label="Breadcrumb" className="mb-4 sm:mb-5 text-xs text-muted flex flex-wrap items-center gap-1.5">
             <Link href="/" className="hover:text-ink transition-colors">
               Home
             </Link>
@@ -106,7 +116,7 @@ export function Step5Confirmation({
             <p className="font-semibold text-ink">Email sent</p>
             <p className="text-muted text-[11px] sm:text-xs">
               We&apos;ve sent a confirmation email with your return details to{" "}
-              <strong className="text-ink">john.doe@example.com</strong>
+              <strong className="text-ink">{userEmail}</strong>
             </p>
           </div>
         </div>
@@ -209,40 +219,66 @@ export function Step5Confirmation({
               )}
 
               {/* Manage Return Quick Menu */}
-              <div className="pt-2 border-t border-line/60 space-y-1">
-                <p className="text-xs font-semibold text-ink px-1 mb-2">
-                  Manage Return
-                </p>
+              <div className="pt-3 border-t border-[#d5c7b5] space-y-2">
                 <button
                   type="button"
                   onClick={() => setShowManageModal(true)}
-                  className="w-full text-left text-xs text-muted hover:text-ink py-2 px-2.5 rounded-sm hover:bg-cream-100 flex items-center justify-between transition-colors cursor-pointer"
+                  className="w-full text-left text-xs font-semibold text-ink p-2.5 rounded-sm border border-[#d5c7b5] bg-white hover:bg-cream-100 flex items-center justify-between transition-colors cursor-pointer shadow-2xs"
                 >
-                  <span>Change Pickup</span>
-                  <ChevronRightIcon className="w-3.5 h-3.5" />
+                  <span className="flex items-center gap-2">
+                    <SettingsIcon className="w-3.5 h-3.5 text-ink" />
+                    <span>Manage Return</span>
+                  </span>
+                  <ChevronRightIcon className="w-3.5 h-3.5 text-muted" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setShowManageModal(true)}
-                  className="w-full text-left text-xs text-rose-600 hover:text-rose-700 py-2 px-2.5 rounded-sm hover:bg-rose-50 flex items-center justify-between transition-colors cursor-pointer"
-                >
-                  <span>Cancel Return</span>
-                  <ChevronRightIcon className="w-3.5 h-3.5" />
-                </button>
-                <Link
-                  href="/contact"
-                  className="w-full text-left text-xs text-muted hover:text-ink py-2 px-2.5 rounded-sm hover:bg-cream-100 flex items-center justify-between transition-colors"
-                >
-                  <span>Contact Support</span>
-                  <ChevronRightIcon className="w-3.5 h-3.5" />
-                </Link>
-                <Link
-                  href="/return"
-                  className="w-full text-left text-xs text-muted hover:text-ink py-2 px-2.5 rounded-sm hover:bg-cream-100 flex items-center justify-between transition-colors"
-                >
-                  <span>View Return Policy</span>
-                  <ChevronRightIcon className="w-3.5 h-3.5" />
-                </Link>
+
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowManageModal(true)}
+                    className="w-full text-left text-xs text-muted hover:text-ink py-2 px-2.5 rounded-sm border border-[#d5c7b5]/80 bg-white/70 hover:bg-cream-100 flex items-center justify-between transition-colors cursor-pointer shadow-2xs"
+                  >
+                    <span className="flex items-center gap-2">
+                      <ClockIcon className="w-3.5 h-3.5 text-ink/70" />
+                      <span className="font-medium text-ink">Change Pickup</span>
+                    </span>
+                    <ChevronRightIcon className="w-3.5 h-3.5 text-muted" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowManageModal(true)}
+                    className="w-full text-left text-xs text-rose-600 hover:text-rose-700 py-2 px-2.5 rounded-sm border border-rose-200 bg-white/70 hover:bg-rose-50 flex items-center justify-between transition-colors cursor-pointer shadow-2xs"
+                  >
+                    <span className="flex items-center gap-2">
+                      <XCircleIcon className="w-3.5 h-3.5 text-rose-500" />
+                      <span className="font-medium">Cancel Return</span>
+                    </span>
+                    <ChevronRightIcon className="w-3.5 h-3.5 text-rose-400" />
+                  </button>
+
+                  <Link
+                    href="/contact"
+                    className="w-full text-left text-xs text-muted hover:text-ink py-2 px-2.5 rounded-sm border border-[#d5c7b5]/80 bg-white/70 hover:bg-cream-100 flex items-center justify-between transition-colors shadow-2xs"
+                  >
+                    <span className="flex items-center gap-2">
+                      <HelpCircleIcon className="w-3.5 h-3.5 text-ink/70" />
+                      <span className="font-medium text-ink">Contact Support</span>
+                    </span>
+                    <ChevronRightIcon className="w-3.5 h-3.5 text-muted" />
+                  </Link>
+
+                  <Link
+                    href="/return"
+                    className="w-full text-left text-xs text-muted hover:text-ink py-2 px-2.5 rounded-sm border border-[#d5c7b5]/80 bg-white/70 hover:bg-cream-100 flex items-center justify-between transition-colors shadow-2xs"
+                  >
+                    <span className="flex items-center gap-2">
+                      <FileTextIcon className="w-3.5 h-3.5 text-ink/70" />
+                      <span className="font-medium text-ink">View Return Policy</span>
+                    </span>
+                    <ChevronRightIcon className="w-3.5 h-3.5 text-muted" />
+                  </Link>
+                </div>
               </div>
             </RefundSummaryCard>
           </div>
@@ -268,11 +304,11 @@ export function Step5Confirmation({
             </div>
             
             <div className="space-y-3 text-xs text-ink-soft bg-white p-4 rounded-sm border border-line/60">
-              <p><strong>To:</strong> john.doe@example.com</p>
+              <p><strong>To:</strong> {userEmail}</p>
               <p><strong>Subject:</strong> Return Confirmed — #{returnId} (Order #{orderNumber})</p>
               <hr className="border-line/60" />
               <p className="leading-relaxed">
-                Dear John,<br /><br />
+                Dear {userFirstName},<br /><br />
                 Your return request has been confirmed. The courier will collect your item on <strong>Fri, 12 Sep 2026</strong> between <strong>10:00 - 14:00</strong>.
               </p>
               <div className="p-3 bg-cream-100 rounded-sm">

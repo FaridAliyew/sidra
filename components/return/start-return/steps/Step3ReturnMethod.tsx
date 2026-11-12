@@ -62,10 +62,10 @@ export function Step3ReturnMethod({
                 <div
                   key={method.id}
                   onClick={() => onSelectMethod(method.id)}
-                  className={`rounded-sm border p-4 sm:p-5 transition-all cursor-pointer ${
+                  className={`rounded-sm p-4 sm:p-5 transition-all cursor-pointer ${
                     isSelected
-                      ? "border-ink/50 bg-[#fef8f4] shadow-2xs"
-                      : "border-line/70 bg-cream-50 hover:border-sand-400"
+                      ? "bg-white ring-1 ring-[#b87333]/30 shadow-2xs"
+                      : "bg-white/80 hover:bg-white"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-4 ">
@@ -210,11 +210,11 @@ export function Step3ReturnMethod({
         </div>
 
         {/* Action Buttons */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4">
           <button
             type="button"
             onClick={onBack}
-            className="w-full rounded-sm border border-ink bg-white px-6 py-3 text-xs sm:text-sm font-medium text-ink flex items-center justify-center gap-2 hover:bg-cream-100 transition-colors cursor-pointer"
+            className="w-full rounded-sm border border-[#d5c7b5] bg-white px-6 py-3 text-xs sm:text-sm font-medium text-ink flex items-center justify-center gap-2 hover:bg-cream-100 transition-colors cursor-pointer shadow-2xs"
           >
             <ArrowLeftIcon className="w-3.5 h-3.5" />
             <span>Back to Reason</span>
@@ -223,7 +223,7 @@ export function Step3ReturnMethod({
           <button
             type="button"
             onClick={onContinue}
-            className="w-full rounded-sm border border-ink bg-ink px-6 py-3 text-xs sm:text-sm font-medium text-white flex items-center justify-center gap-2 hover:bg-ink-soft transition-colors cursor-pointer"
+            className="w-full rounded-sm border border-ink bg-ink px-6 py-3 text-xs sm:text-sm font-medium text-white flex items-center justify-center gap-2 hover:bg-ink-soft transition-colors cursor-pointer shadow-2xs"
           >
             <span>Continue to Refund</span>
             <ArrowRightIcon className="w-3.5 h-3.5" />
@@ -231,7 +231,7 @@ export function Step3ReturnMethod({
         </div>
 
         {/* Need Help Support Card */}
-        <div className="rounded-2xl border border-line/70 bg-cream-50 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="rounded-sm border border-[#d5c7b5] bg-cream-50 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="size-9 rounded-full bg-cream-200 flex items-center justify-center text-ink shrink-0 mt-0.5">
               <HelpCircleIcon className="w-4 h-4" />
@@ -247,7 +247,7 @@ export function Step3ReturnMethod({
           </div>
           <button
             type="button"
-            className="shrink-0 rounded-sm border bg-white px-8 py-2 text-xs font-medium text-ink hover:bg-cream-100 transition-colors cursor-pointer flex items-center gap-1.5"
+            className="shrink-0 rounded-sm border border-[#d5c7b5] bg-white px-8 py-2 text-xs font-medium text-ink hover:bg-cream-100 transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
           >
             <span>Contact Support</span>
             <ArrowRightIcon className="w-3.5 h-3.5" />
@@ -257,7 +257,7 @@ export function Step3ReturnMethod({
 
       {/* Right Column: Return Summary (4 Cols) */}
       <div className="lg:col-span-4 space-y-4">
-        <div className="rounded-2xl border border-line/70 bg-cream-50 p-5 sm:p-6 space-y-4 sticky top-6">
+        <div className="rounded-sm border border-[#d5c7b5] bg-cream-50 p-5 sm:p-6 space-y-4 sticky top-6 shadow-2xs">
           <h2 className="text-base sm:text-lg font-serif font-normal text-ink">
             Return Summary
           </h2>
