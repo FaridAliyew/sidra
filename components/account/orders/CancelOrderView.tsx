@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useId, useState, type ReactNode } from "react";
 import { REASONS, type CancelItem, type CancelOrder } from "./cancel-data";
 import { ArrowRightIcon, CardIcon, CheckIcon } from "./details-icons";
@@ -87,6 +88,7 @@ function SummaryBody({ order }: { order: CancelOrder }) {
         {order.items.map((it) => (
           <li key={it.id} className="flex items-center gap-3 py-3">
             <div className="size-12 shrink-0 overflow-hidden rounded-lg bg-sand">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={it.image} alt={`${it.brand} ${it.name}`} className="size-full object-cover" loading="lazy" />
             </div>
             <div className="min-w-0 flex-1 text-[11px] leading-snug text-muted">
@@ -136,14 +138,16 @@ function RefundBody({ order }: { order: CancelOrder }) {
   );
 }
 
-export function CancelOrderView({ order }: { order: CancelOrder }) {
+export interface CancelInitial { items: string[]; reason: string; note: string }
+
+export function CancelOrderView({ order, initial }: { order: CancelOrder; initial?: CancelInitial }) {
+  const router = useRouter();
   const eligibleIds = order.items.filter((i) => i.eligibility === "eligible").map((i) => i.id);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [reason, setReason] = useState("");
-  const [details, setDetails] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(new Set(initial?.items ?? []));
+  const [reason, setReason] = useState(initial?.reason ?? "");
+  const [details, setDetails] = useState(initial?.note ?? "");
   const [reasonOpen, setReasonOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [submitted, setSubmitted] = useState(false);
 
   const allEligibleSelected = eligibleIds.length > 0 && eligibleIds.every((id) => selected.has(id));
 
@@ -168,7 +172,9 @@ export function CancelOrderView({ order }: { order: CancelOrder }) {
       return setError("Please choose a reason for cancellation.");
     }
     setError(null);
-    setSubmitted(true);
+    const params = new URLSearchParams({ items: [...selected].join(","), reason });
+    if (details.trim()) params.set("note", details.trim());
+    router.push(`/account/orders/${order.id}/cancel/review?${params.toString()}`);
   };
 
   return (
@@ -208,15 +214,7 @@ export function CancelOrderView({ order }: { order: CancelOrder }) {
               </div>
             </div>
 
-            {submitted ? (
-              <div role="status" className={`${BOX} space-y-3 text-center`}>
-                <span className="mx-auto grid size-10 place-items-center rounded-full bg-ink text-white"><CheckIcon /></span>
-                <h2 className="font-serif text-xl text-ink">Cancellation request received</h2>
-                <p className="text-sm text-muted">We&rsquo;ll review your request and notify you of the outcome by email.</p>
-                <Link href={`/account/orders/${order.id}`} className={`${BTN_LIGHT} !w-auto px-6`}>Back to order</Link>
-              </div>
-            ) : (
-              <>
+            <>
                 <section aria-labelledby="items-title">
                   <h2 id="items-title" className="font-serif text-lg text-ink">Select item(s) to cancel</h2>
                   <div className="mt-3">
@@ -286,7 +284,6 @@ export function CancelOrderView({ order }: { order: CancelOrder }) {
                   <Link href={`/account/orders/${order.id}`} className={BTN_LIGHT}>Keep Order</Link>
                 </div>
               </>
-            )}
           </form>
 
           <aside className="hidden space-y-4 lg:block">
