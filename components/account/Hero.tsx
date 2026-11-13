@@ -26,6 +26,11 @@ const CONTENT: Record<string, HeroContent> = {
     description: "View, track and manage your purchases.",
     crumb: "Orders",
   },
+  "/account/addresses": {
+    title: "Addresses",
+    description: "Manage your delivery and billing addresses.",
+    crumb: "Addresses",
+},
 };
 
 function orderDetailsContent(id: string): HeroContent {
