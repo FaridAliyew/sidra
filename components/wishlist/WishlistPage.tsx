@@ -406,21 +406,25 @@ export function WishlistPage() {
                         </button>
 
                         {/* Image: Edge-to-edge */}
-                        <Image
-                          src={item.image}
-                          alt={item.name}
-                          fill
-                          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                          className="object-cover rounded-t-2xl"
-                        />
+                        <Link href={`/category/${item.id}`} className="absolute inset-0 block">
+                          <Image
+                            src={item.image || ring1}
+                            alt={item.name}
+                            fill
+                            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                            className="object-cover rounded-t-2xl transition-transform duration-300 group-hover:scale-105"
+                          />
+                        </Link>
                       </div>
 
                       {/* Card Content with internal padding */}
                       <div className="p-3.5 sm:p-4 flex flex-1 flex-col justify-between">
                         <div>
-                          <h3 className="truncate text-[13.5px] font-medium text-ink group-hover:text-rose-gold-dark transition-colors">
-                            {item.name}
-                          </h3>
+                          <Link href={`/category/${item.id}`}>
+                            <h3 className="truncate text-[13.5px] font-medium text-ink group-hover:text-rose-gold-dark transition-colors">
+                              {item.name}
+                            </h3>
+                          </Link>
                           <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted truncate">
                             <span>{item.metal || "18K Gold"}</span>
                             {item.carat && (

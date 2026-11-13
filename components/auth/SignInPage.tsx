@@ -60,7 +60,7 @@ export function SignInPage() {
   const [error, setError] = useState<string | null>(null);
   const [submittedMessage, setSubmittedMessage] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password) {
       setError("Please enter your email and password.");
@@ -70,8 +70,8 @@ export function SignInPage() {
     setError(null);
     setIsLoading(true);
 
-    setTimeout(() => {
-      const result = login(email, password);
+    try {
+      const result = await login(email, password);
       setIsLoading(false);
 
       if (!result.success) {
@@ -83,7 +83,10 @@ export function SignInPage() {
       setTimeout(() => {
         router.push("/");
       }, 700);
-    }, 500);
+    } catch (err: any) {
+      setIsLoading(false);
+      setError("An unexpected error occurred. Please try again.");
+    }
   };
 
   return (

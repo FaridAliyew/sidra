@@ -1,45 +1,63 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { loginApi, registerApi, getCurrentUserApi, UserProfile } from "@/lib/api/auth";
 
 export interface User {
   firstName: string;
   lastName: string;
   email: string;
-  password?: string;
+  fullName?: string;
+  accessToken?: string;
 }
 
 interface AuthContextType {
   currentUser: User | null;
-  register: (user: User) => { success: boolean; error?: string };
-  login: (email: string, password: string) => { success: boolean; error?: string; user?: User };
+  register: (user: { firstName: string; lastName: string; email: string; password?: string }) => Promise<{ success: boolean; error?: string }>;
+  login: (email: string, password: string) => Promise<{ success: boolean; error?: string; user?: User }>;
   logout: () => void;
   isReady: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const USERS_STORAGE_KEY = "sidra_users";
+const ACCESS_TOKEN_KEY = "sidra_access_token";
 const CURRENT_USER_KEY = "sidra_current_user";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isReady, setIsReady] = useState(false);
 
-  // Sync state from localStorage on mount and listen to changes
+  // Sync state from localStorage on mount and verify with backend
   useEffect(() => {
-    const syncUser = () => {
+    const syncUser = async () => {
       try {
-        const stored = localStorage.getItem(CURRENT_USER_KEY);
-        if (stored) {
-          const parsed = JSON.parse(stored);
+        const storedUser = localStorage.getItem(CURRENT_USER_KEY);
+        const storedToken = localStorage.getItem(ACCESS_TOKEN_KEY);
+
+        if (storedUser) {
+          const parsed = JSON.parse(storedUser);
           setCurrentUser(parsed);
-        } else {
-          setCurrentUser(null);
+        }
+
+        // If we have token, silently verify / sync with backend
+        if (storedToken) {
+          const profileRes = await getCurrentUserApi(storedToken);
+          if (profileRes.success && profileRes.data) {
+            const names = profileRes.data.fullName.split(" ");
+            const userObj: User = {
+              firstName: names[0] || "User",
+              lastName: names.slice(1).join(" ") || "",
+              email: profileRes.data.email,
+              fullName: profileRes.data.fullName,
+              accessToken: storedToken,
+            };
+            setCurrentUser(userObj);
+            localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(userObj));
+          }
         }
       } catch (err) {
-        console.error("Failed to load user from localStorage", err);
-        setCurrentUser(null);
+        console.error("Failed to load user session", err);
       } finally {
         setIsReady(true);
       }
@@ -48,7 +66,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     syncUser();
 
     const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === CURRENT_USER_KEY) {
+      if (e.key === CURRENT_USER_KEY || e.key === ACCESS_TOKEN_KEY) {
         syncUser();
       }
     };
@@ -66,78 +84,88 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const register = (newUser: User): { success: boolean; error?: string } => {
+  // 1. Real Register function
+  const register = async (newUser: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    password?: string;
+  }): Promise<{ success: boolean; error?: string }> => {
     try {
-      const storedUsers = localStorage.getItem(USERS_STORAGE_KEY);
-      const users: User[] = storedUsers ? JSON.parse(storedUsers) : [];
+      const fullName = `${newUser.firstName.trim()} ${newUser.lastName.trim()}`.trim();
+      const res = await registerApi({
+        fullName,
+        email: newUser.email.trim(),
+        password: newUser.password,
+      });
 
-      const existingIndex = users.findIndex(
-        (u) => u.email.toLowerCase() === newUser.email.toLowerCase()
-      );
-
-      if (existingIndex > -1) {
-        // Update user if already exists with same email
-        users[existingIndex] = newUser;
-      } else {
-        users.push(newUser);
+      if (!res.success) {
+        return { success: false, error: res.error || "Failed to create account." };
       }
 
-      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
       return { success: true };
     } catch (err) {
       console.error("Failed to register user", err);
-      return { success: false, error: "Unable to save account. Please try again." };
+      return { success: false, error: "Unable to complete registration. Please try again." };
     }
   };
 
-  const login = (
+  // 2. Real Login function
+  const login = async (
     email: string,
     password: string
-  ): { success: boolean; error?: string; user?: User } => {
+  ): Promise<{ success: boolean; error?: string; user?: User }> => {
     try {
-      const storedUsers = localStorage.getItem(USERS_STORAGE_KEY);
-      const users: User[] = storedUsers ? JSON.parse(storedUsers) : [];
+      const loginRes = await loginApi({
+        email: email.trim(),
+        password,
+      });
 
-      const found = users.find(
-        (u) => u.email.toLowerCase() === email.trim().toLowerCase()
-      );
-
-      if (found) {
-        if (found.password && found.password !== password) {
-          return { success: false, error: "Incorrect password. Please try again." };
-        }
-        const sessionUser: User = {
-          firstName: found.firstName,
-          lastName: found.lastName,
-          email: found.email,
+      if (!loginRes.success || !loginRes.data?.accessToken) {
+        return {
+          success: false,
+          error: loginRes.error || "Invalid email or password.",
         };
-        localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(sessionUser));
-        setCurrentUser(sessionUser);
-        window.dispatchEvent(new Event("sidra-auth-change"));
-        return { success: true, user: sessionUser };
       }
 
-      // If user wasn't registered in sidra_users, create session from credentials
-      const guessedFirstName = email.split("@")[0] || "User";
-      const formattedFirstName =
-        guessedFirstName.charAt(0).toUpperCase() + guessedFirstName.slice(1);
-      const fallbackUser: User = {
-        firstName: formattedFirstName,
+      const token = loginRes.data.accessToken;
+      localStorage.setItem(ACCESS_TOKEN_KEY, token);
+
+      // Try to fetch current user profile with token
+      let sessionUser: User = {
+        firstName: email.split("@")[0] || "User",
         lastName: "",
         email: email.trim(),
+        accessToken: token,
       };
-      localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(fallbackUser));
-      setCurrentUser(fallbackUser);
+
+      const profileRes = await getCurrentUserApi(token);
+      if (profileRes.success && profileRes.data) {
+        const names = profileRes.data.fullName.split(" ");
+        sessionUser = {
+          firstName: names[0] || sessionUser.firstName,
+          lastName: names.slice(1).join(" ") || "",
+          email: profileRes.data.email,
+          fullName: profileRes.data.fullName,
+          accessToken: token,
+        };
+      }
+
+      localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(sessionUser));
+      setCurrentUser(sessionUser);
       window.dispatchEvent(new Event("sidra-auth-change"));
-      return { success: true, user: fallbackUser };
+
+      return { success: true, user: sessionUser };
     } catch (err) {
       console.error("Failed to login", err);
-      return { success: false, error: "An error occurred during sign in." };
+      return { success: false, error: "An unexpected error occurred during sign in." };
     }
   };
 
+  // 3. Logout function
   const logout = () => {
     try {
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
       localStorage.removeItem(CURRENT_USER_KEY);
       setCurrentUser(null);
       window.dispatchEvent(new Event("sidra-auth-change"));

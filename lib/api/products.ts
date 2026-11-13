@@ -1,0 +1,148 @@
+import { BackendProduct, BackendSubCategory } from "./types";
+import { RingProduct } from "@/components/collections/data";
+
+const SELLER_API = process.env.NEXT_PUBLIC_SELLER_API_URL || "https://seller-api.sidra.gold";
+
+export async function fetchProducts(): Promise<BackendProduct[]> {
+  try {
+    const res = await fetch(`${SELLER_API}/api/v1/product`, {
+      next: { revalidate: 60 },
+    });
+    if (!res.ok) {
+      console.error(`fetchProducts failed with status: ${res.status}`);
+      return [];
+    }
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  } catch (err) {
+    console.error("fetchProducts network error:", err);
+    return [];
+  }
+}
+
+export async function fetchProductById(id: string | number): Promise<any | null> {
+  try {
+    const res = await fetch(`${SELLER_API}/api/v1/product/${id}`, {
+      next: { revalidate: 60 },
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (err) {
+    console.error(`fetchProductById(${id}) network error:`, err);
+    return null;
+  }
+}
+
+export async function fetchSubCategories(): Promise<BackendSubCategory[]> {
+  try {
+    const res = await fetch(`${SELLER_API}/api/v1/sub-category`, {
+      next: { revalidate: 300 },
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  } catch (err) {
+    console.error("fetchSubCategories network error:", err);
+    return [];
+  }
+}
+
+// Toggle product favorite status (PATCH /api/v1/product?id={id})
+export async function toggleFavoriteApi(productId: string | number, token?: string): Promise<{ success: boolean; data?: any }> {
+  try {
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+    const res = await fetch(`${SELLER_API}/api/v1/product?id=${productId}`, {
+      method: "PATCH",
+      headers,
+    });
+    if (!res.ok) {
+      console.warn(`toggleFavoriteApi failed with status: ${res.status}`);
+      return { success: false };
+    }
+    const data = await res.json().catch(() => null);
+    return { success: true, data };
+  } catch (err) {
+    console.error(`toggleFavoriteApi(${productId}) network error:`, err);
+    return { success: false };
+  }
+}
+
+// Get all favorite products for current authenticated user (GET /api/v1/product/favorite)
+export async function fetchFavoriteProductsApi(token?: string): Promise<BackendProduct[]> {
+  try {
+    if (!token) return [];
+    const res = await fetch(`${SELLER_API}/api/v1/product/favorite`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!res.ok) {
+      console.warn(`fetchFavoriteProductsApi failed with status: ${res.status}`);
+      return [];
+    }
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  } catch (err) {
+    console.error("fetchFavoriteProductsApi network error:", err);
+    return [];
+  }
+}
+
+// Helper to convert backend product DTO into front-end RingProduct type
+export function mapBackendProductToRingProduct(raw: any, subCategoryName = "Jewellery"): RingProduct {
+  const id = String(raw.id || raw.productId);
+  const name = raw.name || raw.productName || "Fine Jewellery";
+  const category = raw.subCategoryName || subCategoryName || "Jewellery";
+
+  const colorAndSizes = raw.colorAndSizes || [];
+  const primaryImages = colorAndSizes[0]?.imageUrls || [];
+  const allImages = colorAndSizes.flatMap((cs: any) => cs.imageUrls || []);
+  const mainImage = primaryImages[0] || allImages[0] || "/images/ring1.png";
+
+  const purity = raw.specifications?.purity || "18K";
+  const mat = raw.specifications?.material || "Gold";
+  const stone = raw.specifications?.stone && raw.specifications.stone !== "None" ? raw.specifications.stone : "Diamond";
+  const style = raw.specifications?.style || "Classic";
+
+  const priceVal = raw.discountedPrice || raw.discountPrice || raw.originalPrice || 250;
+  const originalPriceVal = raw.originalPrice > priceVal ? raw.originalPrice : undefined;
+
+  const sizeKeys = Object.keys(colorAndSizes[0]?.sizeStockMap || {});
+  const numericSizes = sizeKeys.map((s) => parseFloat(s)).filter((n) => !isNaN(n));
+
+  const totalStock = raw.totalStock ?? 10;
+  const salesCount = raw.salesCount ?? 0;
+
+  return {
+    id,
+    name,
+    category,
+    material: `${purity} ${mat}`,
+    materialDetail: `${purity} ${mat} · ${stone}`,
+    gemstone: stone,
+    style,
+    price: Math.round(priceVal),
+    originalPrice: originalPriceVal ? Math.round(originalPriceVal) : undefined,
+    discount: originalPriceVal ? `${Math.round(((originalPriceVal - priceVal) / originalPriceVal) * 100)}% OFF` : undefined,
+    subtitle: raw.description || "Handcrafted fine jewellery",
+    rating: raw.rating || 4.9,
+    reviewsCount: 124,
+    variants: Math.max(colorAndSizes.length || 1, sizeKeys.length || 1),
+    badge: salesCount > 0 ? "Bestseller" : "New",
+    inStock: totalStock > 0,
+    readyToShip: totalStock > 0,
+    sizes: numericSizes.length ? numericSizes : [16, 17, 18],
+    image: mainImage,
+    gallery: allImages.length ? allImages : [mainImage],
+    description: raw.description || "Handcrafted fine jewellery made with certified materials.",
+    detailsList: [
+      `Certified ${purity} ${mat}`,
+      `Genuine ${stone} gemstone`,
+      `Artisanal setting with premium finish`,
+      `Complimentary insured shipping & 30-day returns`,
+    ],
+  };
+}

@@ -1,6 +1,8 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState, useMemo, useRef } from "react";
+import { toggleFavoriteApi, fetchFavoriteProductsApi } from "@/lib/api/products";
+import type { BackendProduct } from "@/lib/api/types";
 import ring1 from "@/app/images/ring1.png";
 import ring2 from "@/app/images/ring2.png";
 import ring3 from "@/app/images/ring3.png";
@@ -274,6 +276,60 @@ export function CartWishlistProvider({ children }: { children: React.ReactNode }
     }
   }, [wishlist, isLoaded]);
 
+  // Sync favorites from backend if user is authenticated
+  useEffect(() => {
+    const syncBackendFavorites = async () => {
+      try {
+        const token = typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null;
+        if (!token) return;
+        const favProducts = await fetchFavoriteProductsApi(token);
+        if (Array.isArray(favProducts) && favProducts.length > 0) {
+          setWishlist((prev) => {
+            const existingIds = new Set(prev.map((p) => String(p.id)));
+            const newItems: ProductItem[] = [];
+            favProducts.forEach((bp: BackendProduct) => {
+              const id = String(bp.id);
+              if (!existingIds.has(id)) {
+                const img = bp.colorAndSizes?.[0]?.imageUrls?.[0] || ring1;
+                const price = bp.discountedPrice || bp.originalPrice || 0;
+                newItems.push({
+                  id,
+                  name: bp.name,
+                  price: Math.round(price),
+                  image: img,
+                  brand: "SIDRA",
+                  metal: bp.specifications?.purity
+                    ? `${bp.specifications.purity} ${bp.specifications.material || "Gold"}`
+                    : "18K Gold",
+                  rating: 5,
+                  reviewsCount: 124,
+                  stockStatus: "in_stock",
+                  stockText: "In Stock",
+                });
+              }
+            });
+            return [...newItems, ...prev];
+          });
+        }
+      } catch (err) {
+        console.warn("Failed to sync backend favorites", err);
+      }
+    };
+
+    if (isLoaded) {
+      syncBackendFavorites();
+    }
+
+    const onAuthChange = () => {
+      syncBackendFavorites();
+    };
+
+    window.addEventListener("sidra-auth-change", onAuthChange);
+    return () => {
+      window.removeEventListener("sidra-auth-change", onAuthChange);
+    };
+  }, [isLoaded]);
+
   // Auto-dismiss toast
   useEffect(() => {
     if (!toast) return;
@@ -296,21 +352,31 @@ export function CartWishlistProvider({ children }: { children: React.ReactNode }
   const dismissToast = () => setToast(null);
 
   const isInWishlist = (id: string) => {
-    return wishlist.some((item) => item.id === id);
+    return wishlist.some((item) => String(item.id) === String(id));
   };
 
   const addToWishlist = (item: ProductItem) => {
     setWishlist((prev) => {
-      if (prev.some((p) => p.id === item.id)) return prev;
+      if (prev.some((p) => String(p.id) === String(item.id))) return prev;
       return [item, ...prev];
     });
     showToast(item.name, "Added to your Wishlist", "wishlist", item.image);
+
+    const token = typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null;
+    if (token && item.id) {
+      toggleFavoriteApi(item.id, token).catch(() => {});
+    }
   };
 
   const removeFromWishlist = (id: string) => {
-    const item = wishlist.find((p) => p.id === id);
-    setWishlist((prev) => prev.filter((p) => p.id !== id));
+    const item = wishlist.find((p) => String(p.id) === String(id));
+    setWishlist((prev) => prev.filter((p) => String(p.id) !== String(id)));
     showToast(item ? item.name : "Item", "Removed from your Wishlist", "wishlist", item?.image);
+
+    const token = typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null;
+    if (token && id) {
+      toggleFavoriteApi(id, token).catch(() => {});
+    }
   };
 
   const toggleWishlist = (item: ProductItem) => {

@@ -90,7 +90,7 @@ export function CreateAccountPage() {
 
   const passedCount = passwordRules.filter((r) => r.met).length;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!firstName.trim() || !lastName.trim()) {
@@ -117,27 +117,29 @@ export function CreateAccountPage() {
     setError(null);
     setIsLoading(true);
 
-    const result = register({
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      email: email.trim(),
-      password,
-    });
+    try {
+      const result = await register({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        email: email.trim(),
+        password,
+      });
 
-    if (!result.success) {
-      setIsLoading(false);
-      setError(result.error || "Failed to create account.");
-      return;
-    }
+      if (!result.success) {
+        setIsLoading(false);
+        setError(result.error || "Failed to create account.");
+        return;
+      }
 
-    // Account created in localStorage; show brief success then route to sign in
-    setTimeout(() => {
       setIsLoading(false);
       setIsSuccess(true);
       setTimeout(() => {
         router.push("/sign-in");
-      }, 900);
-    }, 500);
+      }, 1000);
+    } catch {
+      setIsLoading(false);
+      setError("An unexpected error occurred. Please try again.");
+    }
   };
 
   return (

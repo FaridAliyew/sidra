@@ -70,7 +70,7 @@ const RING_SIZES = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 export function ProductDetailView({ product }: ProductDetailViewProps) {
   // 5 neat gallery images
   const pool = [product.image, ring5, ring1, ring2, ring3, ring4, ring6];
-  const galleryImages: StaticImageData[] = [
+  const galleryImages: (StaticImageData | string)[] = [
     product.image,
     ...pool.filter((img) => img !== product.image),
   ].slice(0, 5);
