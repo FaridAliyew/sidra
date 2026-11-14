@@ -6,7 +6,6 @@ import { CheckIcon, ChevronDownIcon, ChevronRightIcon } from "./icons";
 export const INPUT =
   "h-11 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink placeholder:text-muted focus:border-ink focus:outline-none";
 
-/* Accordion row below lg, always-open card from lg up */
 export function Section({ icon, title, summary, defaultOpen = false, className = "", children }: {
   icon: ReactNode; title: string; summary: string; defaultOpen?: boolean; className?: string; children: ReactNode;
 }) {

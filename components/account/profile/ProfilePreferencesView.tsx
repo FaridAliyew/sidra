@@ -38,7 +38,6 @@ export function ProfilePreferencesView({ initial = INITIAL_PREFS }: { initial?: 
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    // TODO: send `draft` to your API (PATCH /me/preferences)
     setSaved(draft);
     setEditing(false);
     setNotice(true);
@@ -56,9 +55,7 @@ export function ProfilePreferencesView({ initial = INITIAL_PREFS }: { initial?: 
   return (
     <div className="space-y-6">
       <form onSubmit={handleSave} noValidate>
-        {/* Mobile/tablet: single column in the design's order. Desktop: two columns. */}
         <div className="flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
-          {/* ---------- Left column ---------- */}
           <div className="contents lg:flex lg:flex-col lg:gap-6">
             <Section className="order-1 lg:order-none" icon={<UserIcon />} title="Personal Information"
               summary={`${profile.fullName} • ${fmtDob(profile.dob)}`}>
@@ -110,7 +107,6 @@ export function ProfilePreferencesView({ initial = INITIAL_PREFS }: { initial?: 
             </Section>
           </div>
 
-          {/* ---------- Right column ---------- */}
           <div className="contents lg:flex lg:flex-col lg:gap-6">
             <Section className="order-2 lg:order-none" icon={<GlobeIcon />} title="Language & Region"
               summary={`${region.language} • ${region.country} • ${region.currency}`}>
@@ -159,7 +155,6 @@ export function ProfilePreferencesView({ initial = INITIAL_PREFS }: { initial?: 
               </Link>
             </Section>
 
-            {/* Actions: bottom of the right column on desktop, bottom of the form otherwise */}
             <div className="order-8 space-y-3 pt-1 lg:order-none">
               <div className="grid gap-3 sm:grid-cols-2">
                 <button type="submit" disabled={!dirty} className={`${BTN} border-ink bg-ink text-white hover:bg-ink/85`}>Save Changes</button>
@@ -171,7 +166,6 @@ export function ProfilePreferencesView({ initial = INITIAL_PREFS }: { initial?: 
         </div>
       </form>
 
-      {/* Promo: tablet + desktop */}
       <section aria-labelledby="promo-title"
         className="relative hidden min-h-[130px] items-center overflow-hidden rounded-xl bg-gradient-to-r from-sand via-[#EADFD2] to-[#D9C3AE] p-6 sm:flex lg:p-8">
         <div aria-hidden className="absolute inset-0 bg-[url('@/app/images/account/hero.jpg')] bg-cover bg-right opacity-80" />
@@ -196,7 +190,6 @@ const TRUST = [
   { icon: GemIcon, title: "Authenticity Guaranteed", text: "Every piece is verified" },
 ];
 
-/** Tablet + desktop (the mobile design has no trust strip) */
 function TrustStrip() {
   return (
     <ul className="hidden grid-cols-4 gap-4 border-t border-line pt-6 sm:grid lg:gap-6">

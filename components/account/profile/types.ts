@@ -1,5 +1,5 @@
 export interface Prefs {
-  profile: { fullName: string; email: string; phone: string; dob: string }; // dob = ISO (YYYY-MM-DD) or ""
+  profile: { fullName: string; email: string; phone: string; dob: string }; 
   interests: string[];
   materials: string[];
   gemstones: string[];
