@@ -30,7 +30,12 @@ const CONTENT: Record<string, HeroContent> = {
     title: "Addresses",
     description: "Manage your delivery and billing addresses.",
     crumb: "Addresses",
-},
+  },
+  "/account/profile": {
+    title: "Profile & Preferences",
+    description: "Manage your personal details and make Sidra feel more like you.",
+    crumb: "Profile & Preferences",
+  },
 };
 
 function orderDetailsContent(id: string): HeroContent {
