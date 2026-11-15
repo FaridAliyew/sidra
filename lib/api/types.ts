@@ -43,3 +43,23 @@ export interface BackendSubCategory {
   categoryId: number;
   specifications: string[];
 }
+
+export interface HomeProductItem {
+  id: number;
+  name: string;
+  description: string;
+  originalPrice: number;
+  discountedPrice: number;
+  imageUrl: string;
+  isFavorite: boolean;
+  rating: number;
+  ratingCount: number;
+}
+
+export interface HomeData {
+  famousProducts?: HomeProductItem[];
+  discountedProducts?: HomeProductItem[];
+  mostFavoriteProducts?: HomeProductItem[];
+  flashProducts?: HomeProductItem[];
+  recommendedProducts?: HomeProductItem[];
+}

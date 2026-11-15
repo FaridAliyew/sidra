@@ -4,6 +4,16 @@ import { RingProduct } from "@/components/collections/data";
 const SELLER_API = process.env.NEXT_PUBLIC_SELLER_API_URL || "https://seller-api.sidra.gold";
 
 export async function fetchProducts(): Promise<BackendProduct[]> {
+  if (typeof window !== "undefined") {
+    try {
+      const internalRes = await fetch("/api/products");
+      if (internalRes.ok) {
+        const data = await internalRes.json();
+        if (Array.isArray(data) && data.length > 0) return data;
+      }
+    } catch {}
+  }
+
   try {
     const res = await fetch(`${SELLER_API}/api/v1/product`, {
       next: { revalidate: 60 },
@@ -34,6 +44,16 @@ export async function fetchProductById(id: string | number): Promise<any | null>
 }
 
 export async function fetchSubCategories(): Promise<BackendSubCategory[]> {
+  if (typeof window !== "undefined") {
+    try {
+      const internalRes = await fetch("/api/sub-categories");
+      if (internalRes.ok) {
+        const data = await internalRes.json();
+        if (Array.isArray(data) && data.length > 0) return data;
+      }
+    } catch {}
+  }
+
   try {
     const res = await fetch(`${SELLER_API}/api/v1/sub-category`, {
       next: { revalidate: 300 },
