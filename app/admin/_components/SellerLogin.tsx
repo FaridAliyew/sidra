@@ -2,7 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { safeSellerReturnPath } from "@/lib/auth/seller-path";
 import hero from "@/app/images/jewelleryHero.png";
 import styles from "./SellerLogin.module.css";
 
@@ -48,8 +50,11 @@ const information = {
 type InformationKey = keyof typeof information;
 
 export function SellerLogin() {
+  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState("");
+  const [pending, setPending] = useState(false);
+  const submissionLock = useRef(false);
   const [activeInfo, setActiveInfo] = useState<InformationKey>("support");
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -58,9 +63,24 @@ export function SellerLogin() {
     dialog.current?.showModal();
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setMessage("Sign-in is not available yet. Please try again when account services are connected.");
+    if (submissionLock.current) return;
+    submissionLock.current = true;
+    const form = new FormData(event.currentTarget);
+    setPending(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/seller/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: form.get("email"), password: form.get("password"), remember: form.get("remember") === "on" }) });
+      if (!response.ok) {
+        setMessage(response.status === 401 || response.status === 403 ? "Email or password was not accepted." : "Sign-in could not be completed. Please try again later.");
+        submissionLock.current = false;
+        return;
+      }
+      router.replace(safeSellerReturnPath(new URLSearchParams(window.location.search).get("returnTo")));
+      router.refresh();
+    } catch { setMessage("Seller service could not be reached. Please try again later."); submissionLock.current = false; }
+    finally { setPending(false); }
   }
 
   return (
@@ -108,13 +128,13 @@ export function SellerLogin() {
               </div>
               <div className={styles.formOptions}><label><input name="remember" type="checkbox" defaultChecked />Remember this device</label><Link href="/admin/account-recovery">Forgot password?</Link></div>
               {message && <p role="alert" className={styles.error}><Icon name="alert" />{message}</p>}
-              <button type="submit" className={styles.signIn}>Sign In <Icon name="arrow" /></button>
+              <button type="submit" className={styles.signIn} disabled={pending}>{pending ? "Signing in..." : "Sign In"} <Icon name="arrow" /></button>
             </form>
             <div className={styles.divider}><span>or</span></div>
             <Link href="/admin/register" className={styles.createAccount}><Icon name="user" />Create a seller account</Link>
             <div className={styles.notices}>
-              <div className={styles.secure}><Icon name="shield" /><div><h3>Secure access</h3><p>Your email must be verified before you can access the Seller Center. Two-step verification may be required. Inactive or restricted sellers may have limited capabilities.</p></div></div>
-              <Link href="/admin/email-verification" className={styles.noticeButton}><span className={styles.mailIcon}><Icon name="mail" /></span><span><strong>Email verification required?</strong><span>We&apos;ve sent a verification link to your email.</span></span><Icon name="chevron" /></Link>
+              <div className={styles.secure}><Icon name="shield" /><div><h3>Seller access</h3><p>Sign-in confirms access to this account. Business verification and seller approval are separate steps.</p></div></div>
+              <Link href="/admin/email-verification" className={styles.noticeButton}><span className={styles.mailIcon}><Icon name="mail" /></span><span><strong>Email verification help</strong><span>Verification requests are not connected yet.</span></span><Icon name="chevron" /></Link>
               <button type="button" className={`${styles.noticeButton} ${styles.restricted}`} onClick={() => openInfo("support")}><Icon name="warning" /><span><strong>Account temporarily restricted?</strong><span>If you believe this is a mistake, contact our support team.</span></span><Icon name="chevron" /></button>
             </div>
             <div className={styles.support}>Need help? <button type="button" onClick={() => openInfo("support")}>Contact Support <Icon name="arrow" /></button></div>

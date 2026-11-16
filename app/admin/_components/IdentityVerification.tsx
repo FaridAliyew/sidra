@@ -13,6 +13,7 @@ import rings from "@/app/images/brands/hero.png";
 import { DRAFT_KEY, PREFILL_KEY, parseBusinessDraft } from "./business-information-model";
 import { IDENTITY_DRAFT_KEY, identityCountries, namesMatch, parseIdentityDraft, validateIdFile, type IdentityData } from "./identity-verification-model";
 import styles from "./IdentityVerification.module.css";
+import { SellerApiAvailabilityNotice } from "./SellerApiAvailabilityNotice";
 import { CountryFlag } from "./PhoneCountrySelect";
 import { IDENTITY_READY_KEY } from "./payout-account-model";
 
@@ -254,6 +255,7 @@ export function IdentityVerification() {
         <div className={styles.headerActions}><button type="button" className={styles.helpButton} onClick={() => showInfo("Verification Help", "Use a valid government-issued ID. Show all four corners and make sure the document is clear and readable. Your personal details must match your ID and business application.")}><HelpCircleIcon /><span>Help</span></button><button type="button" className={styles.bell} aria-label="Notifications" onClick={() => showInfo("Notifications", "There are no new notifications.")}><DetailIcon name="bell" /></button><div className={styles.account}><button type="button" aria-label="Seller account" aria-expanded={accountOpen} aria-controls="identity-account-menu" onClick={() => setAccountOpen(!accountOpen)}><span className={styles.avatar}>{businessName === "Your Business" ? "AN" : businessName.slice(0, 2).toUpperCase()}</span><span>{businessName}<small>Seller</small></span><ChevronDownIcon /></button>{accountOpen && <nav id="identity-account-menu" aria-label="Account"><Link href="/admin/onboarding/business-information">Business Information</Link><Link href="/admin">Sign In</Link></nav>}</div><Link href="/" className={styles.viewStore}>View Store <ArrowRightIcon /></Link></div>
       </header>
       <main className={styles.main}>
+        <SellerApiAvailabilityNotice />
         <div className={styles.banner}><Image src={rings} alt="" fill preload unoptimized sizes="(min-width: 1024px) 1100px, 100vw" /><div className={styles.bannerCopy}><div className={styles.breadcrumb}><Link href="/admin/onboarding/business-information">← Seller Center</Link><ChevronRightIcon /><span>Seller Onboarding</span></div><h1>Seller Onboarding</h1><p>Complete your seller profile to start selling on Sidra.<br />Provide accurate information to build trust with our customers.</p></div><p className={styles.signature}>More<br />Beautiful<br />Stories<br />Together</p></div>
         <nav className={styles.stages} aria-label="Seller onboarding progress"><ol>{stages.map((stage, index) => <li key={stage} data-current={index === 1} data-complete={index === 0 && businessDone}><span>{index === 0 && businessDone ? <CheckIcon /> : index + 1}</span>{index === 0 ? <Link href="/admin/onboarding/business-information">{stage}</Link> : <p aria-current={index === 1 ? "step" : undefined}>{stage}</p>}</li>)}</ol></nav>
         <div className={styles.columns}>

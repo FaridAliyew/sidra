@@ -12,8 +12,10 @@ import {
 } from "@/components/Icons";
 import rings from "@/app/images/brands/hero.png";
 import { PhoneCountrySelect } from "./PhoneCountrySelect";
+import { useSellerProfile } from "./SellerSessionBoundary";
 import { activities, DRAFT_KEY, PREFILL_KEY, hasDuplicateBranchIds, parseBusinessDraft, phoneCountries, type Branch, type BusinessData } from "./business-information-model";
 import styles from "./BusinessInformation.module.css";
+import { SellerApiAvailabilityNotice } from "./SellerApiAvailabilityNotice";
 
 function DetailIcon({ name }: { name: "store" | "tag" | "mail" | "pin" | "settings" | "bell" | "edit" }) {
   const paths = {
@@ -72,6 +74,8 @@ function Field({ id, title, optional, icon, value, onChange, type = "text", plac
 
 export function BusinessInformation() {
   const router = useRouter();
+  const sellerProfile = useSellerProfile();
+  const accountName = sellerProfile?.brandName || sellerProfile?.fullName || "Your Business";
   const rawDraft = useSyncExternalStore(subscribeDraft, getDraftSnapshot, () => "");
   const savedData = useMemo(() => parseBusinessDraft(rawDraft), [rawDraft]);
   const [edits, setEdits] = useState<BusinessData | null>(null);
@@ -81,6 +85,7 @@ export function BusinessInformation() {
   const [search, setSearch] = useState("");
   const [showMore, setShowMore] = useState(false);
   const [status, setStatus] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
   const [selectedBranch, setSelectedBranch] = useState("main");
   const [stageOffset, setStageOffset] = useState(0);
   const currentActivity = activities.find((item) => item.id === data.activity)!;
@@ -108,6 +113,17 @@ export function BusinessInformation() {
     }
   }
 
+  async function signOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      const response = await fetch("/api/seller/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error("Logout failed");
+      router.replace("/admin");
+      router.refresh();
+    } catch { setStatus("Could not sign out. Please try again."); setSigningOut(false); }
+  }
+
   function continueToVerification(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (hasDuplicateBranchIds(data.branches)) {
@@ -133,7 +149,7 @@ export function BusinessInformation() {
       <button type="button" className={styles.menuToggle} aria-label="Seller menu" aria-expanded={menuOpen} aria-controls="business-sidebar" onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <CloseIcon /> : <MenuIcon />}</button>
       <Link href="/admin" className={styles.logo}>SIDRA<span>SELLER CENTER</span></Link>
       <div className={styles.search}><SearchIcon /><input aria-label="Search seller pages" placeholder="Search products, orders, SKUs..." value={search} onChange={(event) => setSearch(event.target.value)} />{search && <div className={styles.searchResults}>{routes.filter((item) => item.href && item.title.toLowerCase().includes(search.toLowerCase())).map((item) => <Link key={item.title} href={item.href!} onClick={() => setSearch("")}>{item.title}<ChevronRightIcon /></Link>)}{!routes.some((item) => item.href && item.title.toLowerCase().includes(search.toLowerCase())) && <p>No matching pages.</p>}</div>}</div>
-      <div className={styles.headerActions}><span className={styles.language}><GlobeIcon />English<ChevronDownIcon /></span><button type="button" className={styles.notifications} aria-label="Notifications" onClick={() => setStatus("You have no notifications.")}><DetailIcon name="bell" /></button><div className={styles.account}><button type="button" aria-label="Seller account" aria-expanded={accountOpen} aria-controls="business-account-menu" onClick={() => setAccountOpen(!accountOpen)}><span className={styles.avatar}>{(data.tradeName || data.legalName || "L").charAt(0).toUpperCase()}</span><span className={styles.accountName}>{data.tradeName || "Lumea Jewellery"}</span><ChevronDownIcon /></button>{accountOpen && <nav id="business-account-menu" aria-label="Seller account"><Link href="/admin/register">Account Creation</Link><Link href="/admin">Back to Sign In</Link></nav>}</div></div>
+      <div className={styles.headerActions}><span className={styles.language}><GlobeIcon />English<ChevronDownIcon /></span><button type="button" className={styles.notifications} aria-label="Notifications" onClick={() => setStatus("You have no notifications.")}><DetailIcon name="bell" /></button><div className={styles.account}><button type="button" aria-label="Seller account" aria-expanded={accountOpen} aria-controls="business-account-menu" onClick={() => setAccountOpen(!accountOpen)}><span className={styles.avatar}>{accountName.charAt(0).toUpperCase()}</span><span className={styles.accountName}>{accountName}</span><ChevronDownIcon /></button>{accountOpen && <nav id="business-account-menu" aria-label="Seller account"><Link href="/admin/store-profile">Seller account profile</Link><button type="button" disabled={signingOut} onClick={signOut}>{signingOut ? "Signing out..." : "Sign Out"}</button></nav>}</div></div>
     </header>
     {menuOpen && <button className={styles.backdrop} type="button" aria-label="Close seller menu" onClick={() => setMenuOpen(false)} />}
     <aside id="business-sidebar" className={styles.sidebar} data-open={menuOpen}>
@@ -141,6 +157,8 @@ export function BusinessInformation() {
       <div className={styles.promotion}><Image src={rings} alt="Diamond ring on natural stone" fill unoptimized sizes="200px" /><div><h2>Grow<br />Your Business</h2><p>Premium tools for jewellery sellers on SIDRA.</p></div><Link href="/admin/register" aria-label="Seller account details"><ArrowRightIcon /></Link></div>
     </aside>
     <main className={styles.main}>
+      <SellerApiAvailabilityNotice />
+      <p role="note">This business and KTBS form is a browser draft. The seven supported seller account fields can be loaded and saved under <Link href="/admin/store-profile">Seller account profile</Link>. MERSİS, KTBS and FIN have different meanings and are not mapped to each other.</p>
       <div className={styles.breadcrumb}><Link href="/admin/register">← Seller Onboarding</Link><ChevronRightIcon /><span>Business Information</span></div>
       <section className={styles.hero}>
         <div className={styles.heroArt}><Image src={rings} alt="" fill preload unoptimized sizes="(max-width: 1023px) 1px, 500px" /></div>

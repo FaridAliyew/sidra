@@ -46,6 +46,8 @@ export function SellerRegistration() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [pending, setPending] = useState(false);
+  const submissionLock = useRef(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [dialogContent, setDialogContent] = useState({ title: "", text: "" });
   const dialog = useRef<HTMLDialogElement>(null);
@@ -64,8 +66,9 @@ export function SellerRegistration() {
     dialog.current?.showModal();
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submissionLock.current) return;
     if (!rules.every((rule) => rule.valid)) {
       setFeedback("Please meet all the password requirements.");
       passwordInput.current?.focus();
@@ -77,6 +80,25 @@ export function SellerRegistration() {
       return;
     }
     const form = new FormData(event.currentTarget);
+    submissionLock.current = true;
+    setPending(true);
+    setFeedback("");
+    let response: Response;
+    try {
+      response = await fetch("/api/seller/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fullName: form.get("contactName"), email: form.get("email"), password }) });
+    } catch {
+      setFeedback("Account creation could not be confirmed. Please check your account before trying again.");
+      setPending(false);
+      submissionLock.current = false;
+      return;
+    }
+    if (!response.ok) {
+      setFeedback(response.status === 400 ? "Please check the account details." : response.status === 503 ? "Seller service is temporarily unavailable. Please check your account before trying again." : "Account creation could not be confirmed. Please check your account before trying again.");
+      setPending(false);
+      submissionLock.current = false;
+      return;
+    }
+    // Extra fields are only a local draft. The register API accepts fullName/email/password.
     try {
       window.sessionStorage.setItem(PREFILL_KEY, JSON.stringify({
         legalName: String(form.get("businessName") ?? ""),
@@ -87,10 +109,13 @@ export function SellerRegistration() {
         country,
       }));
     } catch {
-      setFeedback("Please allow browser storage so your business details can be carried to the next step.");
-      return;
+      // A storage failure must not make a completed registration look like a failed request.
+      setFeedback("Account created. Your extra business details were not saved in this browser; enter them on the next page.");
+    } finally {
+      setPending(false);
     }
     router.push("/admin/onboarding/business-information");
+    router.refresh();
   }
 
   return (
@@ -119,7 +144,7 @@ export function SellerRegistration() {
           </section>
           <section className={styles.formPanel} aria-labelledby="register-title">
             <h2 id="register-title">Create Seller Account</h2>
-            <p className={styles.subtitle}>Set up your business seller account on SIDRA.</p>
+            <p className={styles.subtitle}>Contact name, email and password create the account. Other business details remain a draft in this browser.</p>
             <ol className={styles.progress} aria-label="Seller registration stages">
               <li aria-current="step"><span>1</span><p>Account<br />Creation</p></li><li><span>2</span><p>Business<br />Verification</p></li><li><span>3</span><p>Store<br />Activation</p></li>
             </ol>
@@ -132,9 +157,9 @@ export function SellerRegistration() {
               <div className={styles.field}><label htmlFor="register-password">Password <b>*</b></label><div className={styles.inputWrap}><Icon name="lock" /><input ref={passwordInput} id="register-password" name="password" type={showPassword ? "text" : "password"} autoComplete="new-password" placeholder="Create a strong password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} aria-describedby="register-password-rules" required /><button type="button" aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}><Icon name={showPassword ? "eye" : "hidden"} /></button></div></div>
               <div className={styles.field}><label htmlFor="register-confirm">Confirm Password <b>*</b></label><div className={styles.inputWrap}><Icon name="lock" /><input ref={confirmationInput} id="register-confirm" name="confirmPassword" type={showConfirmation ? "text" : "password"} autoComplete="new-password" placeholder="Confirm your password" minLength={8} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} required /><button type="button" aria-label={showConfirmation ? "Hide confirmation password" : "Show confirmation password"} aria-pressed={showConfirmation} onClick={() => setShowConfirmation(!showConfirmation)}><Icon name={showConfirmation ? "eye" : "hidden"} /></button></div></div>
               <div id="register-password-rules" className={styles.passwordRules}><p>Your password must contain at least:</p><ul>{rules.map((rule) => <li key={rule.label} data-valid={rule.valid}><span aria-hidden="true">{rule.valid ? "✓" : "⊙"}</span>{rule.label}</li>)}</ul></div>
-              <div className={styles.agreement}><input id="seller-agreement" name="agreement" type="checkbox" required /><label htmlFor="seller-agreement">I agree to the SIDRA </label><button type="button" onClick={() => openDialog("Seller Terms", "Seller Terms will be published before seller registration opens.")}>Seller Terms</button><span> and </span><button type="button" onClick={() => openDialog("Privacy Policy", "The Privacy Policy will be published before seller registration opens.")}>Privacy Policy.</button><b>*</b></div>
+              <div className={styles.agreement}><input id="seller-agreement" name="agreement" type="checkbox" required /><label htmlFor="seller-agreement">I understand that account creation does not verify or approve my business.</label><b>*</b></div>
               {feedback && <p className={styles.feedback} role="alert">{feedback}</p>}
-              <button type="submit" className={styles.submit}>Create Seller Account <Icon name="arrow" /></button>
+              <button type="submit" className={styles.submit} disabled={pending}>{pending ? "Creating account..." : "Create Seller Account"} <Icon name="arrow" /></button>
             </form>
             <p className={styles.signIn}>Already have a seller account? <Link href="/admin">Sign In</Link></p>
             <aside className={styles.notice}><span aria-hidden="true">ⓘ</span><div><h3>Account creation is not seller verification.</h3><p>After registration, you will need to complete business information and document verification before you can publish products or receive payouts.</p></div></aside>

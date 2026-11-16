@@ -499,6 +499,7 @@
   min-width: 660px;
   border-collapse: collapse;
   text-align: left;
+  color: #343434;
   font-size: 9px;
 }
 
@@ -510,14 +511,14 @@
 
 .table th {
   background: #f4f6f8;
-  color: #7790b4;
+  color: #343434;
   font-weight: 400;
 }
 
 .table td small {
   display: block;
   margin-top: 3px;
-  color: #92a4bf;
+  color: #595959;
   font-size: 9px;
 }
 

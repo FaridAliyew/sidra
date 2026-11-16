@@ -140,6 +140,34 @@
   background: #ffffffd9;
 }
 
+/* Neutral, readable text for this product form, including its shared rich editor. */
+.darkForm {
+  color: #242424;
+}
+
+.darkForm :is(.panel h2, .field, .fullDescription h3, .tagsField > label, .productTypes label),
+.darkForm :is(.field input, .field select, .field textarea, .tags input, .tags > span),
+.darkForm .fullDescription [role='textbox'],
+.darkForm .fullDescription [role='toolbar'] button {
+  color: #242424;
+}
+
+.darkForm :is(.description, .counter, .hint, .productTypes label > span) {
+  color: #595959;
+}
+
+.darkForm .field input::placeholder,
+.darkForm .field textarea::placeholder,
+.darkForm .tags input::placeholder,
+.darkForm .fullDescription [role='textbox']:empty::before {
+  color: #6b6b6b;
+  opacity: 1;
+}
+
+.darkForm .inlineLink {
+  color: #242424;
+}
+
 .panel h2 {
   margin: 0 0 4px;
   color: #26364f;

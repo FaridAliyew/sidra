@@ -12,6 +12,8 @@ import {
 import rings from "@/app/images/brands/hero.png";
 import { SettingsNavigation } from "./SettingsNavigation";
 import styles from "./IdentityVerification.module.css";
+import { useSellerProfile } from "./SellerSessionBoundary";
+import { SellerApiAvailabilityNotice } from "./SellerApiAvailabilityNotice";
 
 export const onboardingStages = [
   { title: "Business Information", href: "/admin/onboarding/business-information" },
@@ -76,8 +78,11 @@ export function ApplicationProgress({ current, completed }: { current: number; c
   </section>;
 }
 
-export function SellerOnboardingFrame({ current, completed, businessName, children, review = false, headerContent, dashboard = false, messageCount = 0, onNavigate, footerContent, activeSection = "Overview", promotionTitle, promotionDescription, sidebarExtra, settingsSubnav }: { current: number; completed: number[]; businessName: string; children: ReactNode; review?: boolean; headerContent?: ReactNode; dashboard?: boolean; messageCount?: number; onNavigate?: (section: string) => void; footerContent?: ReactNode; activeSection?: string; promotionTitle?: ReactNode; promotionDescription?: string; sidebarExtra?: ReactNode; settingsSubnav?: ReactNode }) {
+export function SellerOnboardingFrame({ current, completed, children, review = false, headerContent, dashboard = false, messageCount = 0, onNavigate, footerContent, activeSection = "Overview", promotionTitle, promotionDescription, sidebarExtra, settingsSubnav }: { current: number; completed: number[]; businessName: string; children: ReactNode; review?: boolean; headerContent?: ReactNode; dashboard?: boolean; messageCount?: number; onNavigate?: (section: string) => void; footerContent?: ReactNode; activeSection?: string; promotionTitle?: ReactNode; promotionDescription?: string; sidebarExtra?: ReactNode; settingsSubnav?: ReactNode }) {
   const router = useRouter();
+  const sellerProfile = useSellerProfile();
+  const displayName = sellerProfile?.brandName || sellerProfile?.fullName || "Your Business";
+  const [signingOut, setSigningOut] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -86,6 +91,16 @@ export function SellerOnboardingFrame({ current, completed, businessName, childr
   function openInfo(title: string, text: string) {
     setInfo({ title, text });
     dialog.current?.showModal();
+  }
+  async function signOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      const response = await fetch("/api/seller/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error("Logout failed");
+      router.replace("/admin");
+      router.refresh();
+    } catch { openInfo("Sign out", "Could not sign out. Please try again."); setSigningOut(false); }
   }
   const settingsMenu = settingsSubnav ?? (dashboard && activeSection === "Settings" ? <SettingsNavigation current="security" onInfo={openInfo} /> : null);
   return <div className={styles.page} data-review={review} data-application={Boolean(headerContent)} data-dashboard={dashboard}>
@@ -104,13 +119,14 @@ export function SellerOnboardingFrame({ current, completed, businessName, childr
         <button type="button" className={styles.menuButton} aria-label="Seller Center menu" aria-expanded={menuOpen} aria-controls="onboarding-navigation" onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <CloseIcon /> : <MenuIcon />}</button>
         <Link href="/" className={styles.mobileLogo}>SIDRA{review && <span className={styles.reviewMobileTagline}>SELLER CENTER</span>}</Link>
         <div className={styles.search}><SearchIcon /><input aria-label="Search Seller Center pages" placeholder="Search products, orders, customers, or help..." value={query} onChange={(event) => setQuery(event.target.value)} />{query && <div className={styles.searchResults}>{searchablePages.filter((stage) => stage.href && stage.title.toLowerCase().includes(query.toLowerCase())).map((stage) => <Link key={stage.title} href={stage.href!} onClick={() => setQuery("")}>{stage.title}<ChevronRightIcon /></Link>)}{!searchablePages.some((stage) => stage.href && stage.title.toLowerCase().includes(query.toLowerCase())) && <p>No matching pages.</p>}</div>}</div>
-        <div className={styles.headerActions}>{review && <label className={styles.reviewLanguage}><GlobeIcon /><select aria-label="Seller Center language" defaultValue="en"><option value="en">English</option></select></label>}<button type="button" className={styles.helpButton} onClick={() => dashboard ? router.push("/admin/support") : openInfo("Seller Onboarding Help", "Complete each stage using accurate business, identity and bank details. You can save a draft and return to a previous stage using the progress links.")}><HelpCircleIcon /><span>Help</span></button><button type="button" className={styles.bell} aria-label="Notifications" onClick={() => dashboard ? router.push("/admin/support?section=notices") : openInfo("Notifications", "There are no new notifications.")}><NavigationIcon kind="bell" /></button><div className={styles.account}><button type="button" aria-label="Seller account" aria-expanded={accountOpen} aria-controls="onboarding-account-menu" onClick={() => setAccountOpen(!accountOpen)}><span className={styles.avatar}>{businessName === "Your Business" ? "AN" : businessName.slice(0, 2).toUpperCase()}</span><span>{businessName}<small>Seller</small></span><ChevronDownIcon /></button>{accountOpen && <nav id="onboarding-account-menu" aria-label="Seller account"><Link href="/admin/dashboard">Overview</Link><Link href="/admin/onboarding/business-information">Business Information</Link><Link href="/admin/onboarding/application-status">Application Status</Link><Link href="/admin">Sign In</Link></nav>}</div><Link href="/" className={styles.viewStore}>View Store<ArrowRightIcon /></Link></div>
+        <div className={styles.headerActions}>{review && <label className={styles.reviewLanguage}><GlobeIcon /><select aria-label="Seller Center language" defaultValue="en"><option value="en">English</option></select></label>}<button type="button" className={styles.helpButton} onClick={() => dashboard ? router.push("/admin/support") : openInfo("Seller Onboarding Help", "Complete each stage using accurate business, identity and bank details. You can save a draft and return to a previous stage using the progress links.")}><HelpCircleIcon /><span>Help</span></button><button type="button" className={styles.bell} aria-label="Notifications" onClick={() => dashboard ? router.push("/admin/support?section=notices") : openInfo("Notifications", "There are no new notifications.")}><NavigationIcon kind="bell" /></button><div className={styles.account}><button type="button" aria-label="Seller account" aria-expanded={accountOpen} aria-controls="onboarding-account-menu" onClick={() => setAccountOpen(!accountOpen)}><span className={styles.avatar}>{displayName.slice(0, 2).toUpperCase()}</span><span>{displayName}<small>Seller account</small></span><ChevronDownIcon /></button>{accountOpen && <nav id="onboarding-account-menu" aria-label="Seller account"><Link href="/admin/dashboard">Overview</Link><Link href="/admin/onboarding/business-information">Business Information</Link><Link href="/admin/onboarding/application-status">Application Status</Link><button type="button" onClick={signOut} disabled={signingOut}>{signingOut ? "Signing out..." : "Sign Out"}</button></nav>}</div><Link href="/" className={styles.viewStore}>View Store<ArrowRightIcon /></Link></div>
       </header>
       <main className={styles.main}>
         {headerContent ?? <>
         <div className={styles.banner}><Image src={rings} alt="" fill preload unoptimized sizes="(min-width: 1024px) 1100px, 100vw" /><div className={styles.bannerCopy}><div className={styles.breadcrumb}><Link href={review ? "/admin/onboarding/store-setup" : "/admin/onboarding/business-information"}>{review ? "Store Setup" : "\u2190 Seller Center"}</Link><ChevronRightIcon /><span>Seller Onboarding</span>{review && <><ChevronRightIcon /><span>Review &amp; Submit</span></>}</div><h1>{review ? "Review & Submit" : "Seller Onboarding"}</h1><p>{review ? "Please review your information before submitting your seller application." : <>Complete your seller profile to start selling on Sidra.<br />Provide accurate information to build trust with our customers.</>}</p></div><p className={styles.signature}>More<br />Beautiful<br />Stories<br />Together</p></div>
         <nav className={styles.stages} aria-label="Seller onboarding progress"><ol>{onboardingStages.map((stage, index) => <li key={stage.title} data-current={index + 1 === current} data-complete={completed.includes(index + 1)}><span>{!review && completed.includes(index + 1) ? <CheckIcon /> : index + 1}</span>{stage.href ? <Link href={stage.href} aria-current={index + 1 === current ? "step" : undefined}><span className={styles.fullStageTitle}>{stage.title}</span>{review && <span className={styles.shortStageTitle}>{shortStages[index]}</span>}</Link> : <p>{stage.title}</p>}</li>)}</ol></nav>
         </>}
+        <SellerApiAvailabilityNotice />
         {children}
       </main>
     </div>

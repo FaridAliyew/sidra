@@ -278,12 +278,13 @@
   min-width: 700px;
   border-collapse: collapse;
   text-align: left;
+  color: #343434;
   font-size: 10px;
 }
 
 .tableScroll th {
   height: 37px;
-  color: #53647f;
+  color: #343434;
   font-size: 9px;
   font-weight: 400;
 }
@@ -308,7 +309,7 @@
 .tableScroll td > small {
   display: block;
   margin-top: 4px;
-  color: #8997ae;
+  color: #595959;
   font-size: 9px;
 }
 
@@ -317,7 +318,7 @@
 }
 
 .orderLink {
-  color: #30415a;
+  color: #242424;
   font-size: 10px;
   font-weight: 600;
   text-align: left;
@@ -351,7 +352,7 @@
   height: 28px;
   border: 1px solid #e2e6ed;
   border-radius: 4px;
-  color: #556a86;
+  color: #343434;
 }
 
 .badge {
