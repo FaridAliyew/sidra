@@ -1,4 +1,5 @@
 import type { SVGProps, ComponentType } from "react";
+import type { StaticImageData } from "next/image";
 
 export interface Product {
   id: string;
@@ -6,7 +7,7 @@ export interface Product {
   brand: string;
   material: string;
   price: number;
-  image?: string; 
+  image?: string | StaticImageData; 
 }
 
 export interface Order {
@@ -22,7 +23,7 @@ export interface Brand {
   id: string;
   name: string;
   tagline: string;
-  image?: string;
+  image?: string | StaticImageData;
 }
 
 export interface NavItem {
