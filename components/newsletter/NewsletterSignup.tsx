@@ -35,9 +35,11 @@ export function NewsletterSignup({ initialStatus = "idle" }: { initialStatus?: N
   const [consent, setConsent] = useState(false);
   const [errorText, setErrorText] = useState("");
 
-  const ready = consent && emailRe.test(email);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const onSubmit = (e: FormEvent) => {
+  const ready = consent && emailRe.test(email) && !isSubmitting;
+
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!emailRe.test(email)) {
       setErrorText("Lütfen geçerli bir e-posta adresi girin.");
@@ -49,8 +51,30 @@ export function NewsletterSignup({ initialStatus = "idle" }: { initialStatus?: N
       setStatus("error");
       return;
     }
-    // TODO: abunəlik API sorğusunu bura əlavə edin (İYS qeydi daxil)
-    setStatus("success");
+    
+    setIsSubmitting(true);
+    try {
+      const res = await fetch("/api/newsletter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 200 || res.status === 201) {
+        setStatus("success");
+      } else if (res.status === 409) {
+        setErrorText(data.message || "Bu e-posta adresi zaten bültene kayıtlı.");
+        setStatus("error");
+      } else {
+        setErrorText(data.message || "Bir hata oluştu. Lütfen tekrar deneyin.");
+        setStatus("error");
+      }
+    } catch {
+      setErrorText("Bağlantı hatası oluştu. Lütfen daha sonra tekrar deneyin.");
+      setStatus("error");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const unsubscribed = status === "unsubscribed";

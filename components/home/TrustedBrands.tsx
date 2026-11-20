@@ -94,6 +94,55 @@ const BRANDS: Brand[] = [
 export function TrustedBrands() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [isPaused, setIsPaused] = useState(false);
+  const [brandsList, setBrandsList] = useState<Brand[]>(BRANDS);
+
+  useEffect(() => {
+    let isMounted = true;
+    fetch("/api/brands")
+      .then((r) => r.json())
+      .then((data) => {
+        if (!isMounted) return;
+        // If backend provides groups or brand lists with items
+        const rawBrands: Array<{ name: string; logoUrl?: string; slug?: string }> = [];
+        if (Array.isArray(data?.groups)) {
+          data.groups.forEach((g: any) => {
+            if (Array.isArray(g?.brands)) {
+              rawBrands.push(...g.brands);
+            }
+          });
+        }
+        if (Array.isArray(data?.brands)) {
+          rawBrands.push(...data.brands);
+        }
+
+        if (rawBrands.length > 0) {
+          const mapped: Brand[] = rawBrands.map((b) => ({
+            name: b.name,
+            renderLogo: () =>
+              b.logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={b.logoUrl}
+                  alt={b.name}
+                  className="h-7 w-auto object-contain opacity-85 hover:opacity-100"
+                />
+              ) : (
+                <span className="font-serif text-[16px] font-semibold tracking-[0.2em] text-ink/80 transition-colors hover:text-ink">
+                  {b.name}
+                </span>
+              ),
+          }));
+          setBrandsList(mapped);
+        }
+      })
+      .catch(() => {
+        // Fallback to luxury default brands gracefully
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const scrollPrev = () => {
     const el = scrollRef.current;
@@ -161,7 +210,7 @@ export function TrustedBrands() {
             className="scrollbar-none flex w-full items-center gap-10 overflow-x-auto scroll-smooth py-2 sm:gap-14"
           >
             {/* Render brands list */}
-            {BRANDS.concat(BRANDS).map((brand, idx) => (
+            {brandsList.concat(brandsList).map((brand, idx) => (
               <div
                 key={`${brand.name}-${idx}`}
                 className="shrink-0 select-none opacity-85 transition-opacity hover:opacity-100"
