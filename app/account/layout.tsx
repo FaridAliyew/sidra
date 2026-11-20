@@ -1,6 +1,6 @@
 import Hero from "@/components/account/Hero";
 import { Sidebar, TabletTabs } from "@/components/account/Sidebar";
-import { BottomNav, MobileProfileLink } from "@/components/account/MobileChrome";
+import { MobileProfileLink } from "@/components/account/MobileChrome";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { TopBar } from "@/components/layout/TopBar";
@@ -22,7 +22,6 @@ export default function AccountLayout({ children }: { children: React.ReactNode 
         </div>
       </div>
       <Footer />
-      <BottomNav />
     </>
   );
 }
