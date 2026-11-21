@@ -189,19 +189,24 @@ export function CollectionsPage() {
       }
 
       // Material filter
-      if (
-        filters.materials.length > 0 &&
-        !filters.materials.includes(product.material)
-      ) {
-        return false;
+      if (filters.materials.length > 0) {
+        const matchesMaterial = filters.materials.some((m) => {
+          const mLower = m.toLowerCase();
+          const pLower = (product.material || "").toLowerCase();
+          return pLower.includes(mLower) || mLower.includes(pLower);
+        });
+        if (!matchesMaterial) return false;
       }
 
       // Gemstone filter
-      if (
-        filters.gemstones.length > 0 &&
-        !filters.gemstones.includes(product.gemstone)
-      ) {
-        return false;
+      if (filters.gemstones.length > 0) {
+        const matchesGemstone = filters.gemstones.some((g) => {
+          const gLower = g.toLowerCase();
+          const pStone = (product.gemstone || "").toLowerCase();
+          const pDetail = (product.materialDetail || "").toLowerCase();
+          return pStone.includes(gLower) || pDetail.includes(gLower);
+        });
+        if (!matchesGemstone) return false;
       }
 
       // Style filter
@@ -277,6 +282,13 @@ export function CollectionsPage() {
     });
     return counts;
   }, [products]);
+
+  // Dynamic available categories from backend data
+  const availableCategories = useMemo(() => {
+    const fromCounts = Object.keys(categoryCounts).filter((k) => k && categoryCounts[k] > 0);
+    if (fromCounts.length > 0) return fromCounts;
+    return ["Rings", "Earrings", "Necklaces", "Bracelets"];
+  }, [categoryCounts]);
 
   // Total active filter count for mobile badge
   const activeFilterCount =
@@ -414,6 +426,7 @@ export function CollectionsPage() {
                 onClear={handleClearFilters}
                 categoryCounts={categoryCounts}
                 totalCount={products.length}
+                availableCategories={availableCategories}
               />
             </div>
 
@@ -636,6 +649,7 @@ export function CollectionsPage() {
         onClear={handleClearFilters}
         categoryCounts={categoryCounts}
         filteredCount={filteredProducts.length}
+        availableCategories={availableCategories}
       />
 
       <Footer />

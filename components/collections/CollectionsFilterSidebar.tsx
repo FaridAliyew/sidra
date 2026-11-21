@@ -10,25 +10,26 @@ type FilterSidebarProps = {
   onClear: () => void;
   categoryCounts: Record<string, number>;
   totalCount: number;
+  availableCategories?: string[];
 };
 
 const CATEGORIES = [
-  "Engagement Rings",
-  "Wedding Bands",
-  "Stackable Rings",
-  "Statement Rings",
-  "Fashion Rings",
+  "Rings",
+  "Earrings",
+  "Necklaces",
+  "Bracelets",
 ];
 
 const MATERIALS = [
   { name: "18K Gold", color: "#d4af37" },
   { name: "14K Gold", color: "#e6ca65" },
-  { name: "White Gold", color: "#dcdcdc" },
   { name: "Rose Gold", color: "#c98d83" },
+  { name: "White Gold", color: "#dcdcdc" },
+  { name: "Silver", color: "#b8c2cc" },
   { name: "Platinum", color: "#a8b5c2" },
 ];
 
-const GEMSTONES = ["Diamond", "Sapphire", "Emerald", "Ruby", "Pearl", "Other"];
+const GEMSTONES = ["Diamond", "Emerald", "Sapphire", "Pearl", "Crystal", "Ruby", "Other"];
 
 const SIZES = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
@@ -48,7 +49,12 @@ export function CollectionsFilterSidebar({
   onClear,
   categoryCounts,
   totalCount,
+  availableCategories,
 }: FilterSidebarProps) {
+  const displayCategories =
+    availableCategories && availableCategories.length > 0
+      ? availableCategories
+      : CATEGORIES;
   // Accordion open/close state
   const [openSections, setOpenSections] = useState({
     category: true,
@@ -164,7 +170,7 @@ export function CollectionsFilterSidebar({
                 </span>
               </label>
 
-              {CATEGORIES.map((cat) => {
+              {displayCategories.map((cat) => {
                 const checked = filters.categories.includes(cat);
                 const count = categoryCounts[cat] || 0;
                 return (
