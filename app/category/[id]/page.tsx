@@ -2,21 +2,15 @@ import { notFound } from "next/navigation";
 import { Metadata } from "next";
 import { RING_PRODUCTS } from "@/components/collections/data";
 import { ProductDetailView } from "@/components/collections/ProductDetailView";
-import { fetchProductById, fetchProducts, mapBackendProductToRingProduct } from "@/lib/api/products";
+import { fetchProductById, mapBackendProductToRingProduct } from "@/lib/api/products";
+
+// Force server-side rendering on every request so fetchProductById always runs fresh
+// (avoids SSG 404s when generateStaticParams returns [] due to build-time API auth issues)
+export const dynamic = "force-dynamic";
 
 type PageProps = {
   params: Promise<{ id: string }>;
 };
-
-// Generate static params for existing products, with dynamic fallback for any new ID
-export async function generateStaticParams() {
-  const [backendProducts] = await Promise.all([fetchProducts()]);
-  const ids = backendProducts.length
-    ? backendProducts.map((p) => ({ id: String(p.id) }))
-    : RING_PRODUCTS.map((p) => ({ id: p.id }));
-
-  return ids;
-}
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = await params;
