@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { Metadata } from "next";
 import { CreateAccountPage } from "@/components/auth/CreateAccountPage";
 
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function JoinPage() {
-  return <CreateAccountPage />;
+  return (
+    <Suspense fallback={null}>
+      <CreateAccountPage />
+    </Suspense>
+  );
 }

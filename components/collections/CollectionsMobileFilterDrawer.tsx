@@ -35,7 +35,18 @@ const GEMSTONES = ["Diamond", "Emerald", "Sapphire", "Pearl", "Crystal", "Ruby",
 
 const SIZES = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
-const STYLES = ["Solitaire", "Halo", "Three Stone", "Vintage", "Minimal", "Bold"];
+const STYLES = [
+  "Romantic",
+  "Minimal",
+  "Classic",
+  "Modern",
+  "Luxury",
+  "Bold",
+  "Vintage",
+  "Solitaire",
+  "Halo",
+  "Three Stone",
+];
 
 const PRICE_RANGES = [
   { label: "Under $500", min: 0, max: 500 },

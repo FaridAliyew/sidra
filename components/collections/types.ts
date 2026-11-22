@@ -8,6 +8,8 @@ export type FilterState = {
   maxPrice: number;
   inStockOnly: boolean;
   readyToShipOnly: boolean;
+  gender?: string;
+  occasion?: string;
 };
 
 export const INITIAL_FILTERS: FilterState = {
@@ -20,6 +22,8 @@ export const INITIAL_FILTERS: FilterState = {
   maxPrice: 5000,
   inStockOnly: false,
   readyToShipOnly: false,
+  gender: undefined,
+  occasion: undefined,
 };
 
 export type SortOption = "relevance" | "price-asc" | "price-desc" | "newest";

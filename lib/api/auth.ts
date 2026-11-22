@@ -109,3 +109,29 @@ export async function getCurrentUserApi(accessToken: string): Promise<AuthResult
     return { success: false, error: "Network error" };
   }
 }
+
+// 4. Send OTP API
+export async function sendOtpApi(email: string): Promise<AuthResult<{ message: string; channel?: string; expiresInSeconds?: number }>> {
+  try {
+    const res = await fetch(`${USER_API}/api/v1/auth/otp/send`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email.trim() }),
+    });
+
+    if (!res.ok) {
+      let errorMsg = "Failed to send verification code. Please try again.";
+      try {
+        const errJson = await res.json();
+        errorMsg = errJson.message || errJson.error || errorMsg;
+      } catch {}
+      return { success: false, error: errorMsg };
+    }
+
+    const data = await res.json();
+    return { success: true, data };
+  } catch (err) {
+    console.error("sendOtpApi error:", err);
+    return { success: false, error: "Network error. Please check your connection." };
+  }
+}

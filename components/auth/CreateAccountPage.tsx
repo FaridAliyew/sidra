@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { sendOtpApi } from "@/lib/api/auth";
 import { TopBar } from "../layout/TopBar";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
@@ -52,7 +53,11 @@ const TRUST_BADGES = [
 
 export function CreateAccountPage() {
   const router = useRouter();
-  const { register } = useAuth();
+  const searchParams = useSearchParams();
+  const rawRedirect = searchParams.get("redirect") || "/";
+  const redirectTarget = rawRedirect.startsWith("/") ? rawRedirect : `/${rawRedirect}`;
+
+  const { currentUser, isReady, register } = useAuth();
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
@@ -61,8 +66,17 @@ export function CreateAccountPage() {
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [newsletter, setNewsletter] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isOtpLoading, setIsOtpLoading] = useState(false);
+
+  // Auto-redirect if already signed in
+  useEffect(() => {
+    if (isReady && currentUser) {
+      router.replace(redirectTarget !== "/" ? redirectTarget : "/account");
+    }
+  }, [isReady, currentUser, redirectTarget, router]);
 
   // Dynamic Password Validation Rules (as specified in design)
   const passwordRules = [
@@ -115,6 +129,7 @@ export function CreateAccountPage() {
     }
 
     setError(null);
+    setInfoMessage(null);
     setIsLoading(true);
 
     try {
@@ -131,15 +146,71 @@ export function CreateAccountPage() {
         return;
       }
 
+      // If user opted into newsletter, subscribe them asynchronously
+      if (newsletter) {
+        fetch("/api/newsletter", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: email.trim() }),
+        }).catch((err) => console.error("Newsletter opt-in error:", err));
+      }
+
       setIsLoading(false);
       setIsSuccess(true);
       setTimeout(() => {
-        router.push("/sign-in");
-      }, 1000);
+        router.push(
+          `/sign-in?registered=true&email=${encodeURIComponent(email.trim())}${
+            redirectTarget !== "/" ? `&redirect=${encodeURIComponent(redirectTarget)}` : ""
+          }`
+        );
+      }, 1200);
     } catch {
       setIsLoading(false);
       setError("An unexpected error occurred. Please try again.");
     }
+  };
+
+  const handleEmailSignUpLink = async () => {
+    if (!email.trim()) {
+      setError("Please enter your email address to receive a sign-up code.");
+      return;
+    }
+    setError(null);
+    setInfoMessage(null);
+    setIsOtpLoading(true);
+
+    try {
+      const res = await sendOtpApi(email.trim());
+      setIsOtpLoading(false);
+      if (!res.success) {
+        setError(res.error || "Could not send verification code.");
+        return;
+      }
+      setInfoMessage("A 6-digit verification code has been sent to your email. Redirecting...");
+      setTimeout(() => {
+        router.push(
+          `/verify-email?email=${encodeURIComponent(email.trim())}&redirect=${encodeURIComponent(
+            redirectTarget
+          )}`
+        );
+      }, 1000);
+    } catch {
+      setIsOtpLoading(false);
+      setError("Failed to send code. Please try again.");
+    }
+  };
+
+  const handleGoogleSignUp = () => {
+    setError(null);
+    setInfoMessage(null);
+    window.location.href = "https://user-api.sidra.gold/oauth2/authorization/google";
+  };
+
+  const handleAppleSignUp = () => {
+    setError(null);
+    setInfoMessage(
+      "Apple Sign-Up is coming soon. Please create your account using email and password."
+    );
   };
 
   return (
@@ -323,7 +394,11 @@ export function CreateAccountPage() {
                       Welcome to SIDRA, {firstName}! We&apos;ve sent a confirmation email to <span className="font-medium text-ink">{email}</span>.
                     </p>
                     <Link
-                      href="/sign-in"
+                      href={
+                        redirectTarget !== "/"
+                          ? `/sign-in?redirect=${encodeURIComponent(redirectTarget)}`
+                          : "/sign-in"
+                      }
                       className="inline-flex items-center justify-center w-full rounded-lg bg-ink py-2.5 text-[13px] font-semibold text-white shadow-sm hover:bg-ink-soft transition-colors mt-2"
                     >
                       Proceed to Sign In
@@ -335,6 +410,13 @@ export function CreateAccountPage() {
                     {error && (
                       <div className="rounded-lg border border-red-200 bg-red-50/70 p-3 text-[12.5px] font-medium text-red-600">
                         {error}
+                      </div>
+                    )}
+
+                    {/* Info Banner */}
+                    {infoMessage && (
+                      <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-[12.5px] font-medium text-amber-800">
+                        {infoMessage}
                       </div>
                     )}
 
@@ -554,6 +636,7 @@ export function CreateAccountPage() {
                     <div className="space-y-2.5">
                       <button
                         type="button"
+                        onClick={handleAppleSignUp}
                         className="w-full flex items-center justify-center gap-2.5 rounded-lg border border-line bg-white py-2.5 px-4 text-[13px] font-medium text-ink shadow-2xs hover:bg-cream-50 hover:border-ink/40 transition-all cursor-pointer"
                       >
                         <AppleIcon width={17} height={17} />
@@ -562,6 +645,7 @@ export function CreateAccountPage() {
 
                       <button
                         type="button"
+                        onClick={handleGoogleSignUp}
                         className="w-full flex items-center justify-center gap-2.5 rounded-lg border border-line bg-white py-2.5 px-4 text-[13px] font-medium text-ink shadow-2xs hover:bg-cream-50 hover:border-ink/40 transition-all cursor-pointer"
                       >
                         <GoogleIcon width={17} height={17} />
@@ -570,10 +654,12 @@ export function CreateAccountPage() {
 
                       <button
                         type="button"
-                        className="w-full flex items-center justify-center gap-2.5 rounded-lg border border-line bg-white py-2.5 px-4 text-[13px] font-medium text-ink shadow-2xs hover:bg-cream-50 hover:border-ink/40 transition-all cursor-pointer"
+                        onClick={handleEmailSignUpLink}
+                        disabled={isOtpLoading || isLoading}
+                        className="w-full flex items-center justify-center gap-2.5 rounded-lg border border-line bg-white py-2.5 px-4 text-[13px] font-medium text-ink shadow-2xs hover:bg-cream-50 hover:border-ink/40 transition-all cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
                       >
                         <MailIcon width={17} height={17} className="stroke-[1.5]" />
-                        <span>Email me a sign-up link</span>
+                        <span>{isOtpLoading ? "Sending sign-up code..." : "Email me a sign-up link"}</span>
                       </button>
                     </div>
 
@@ -581,7 +667,11 @@ export function CreateAccountPage() {
                     <div className="mt-6 text-center text-[13px] text-ink-soft">
                       Already have an account?{" "}
                       <Link
-                        href="/sign-in"
+                        href={
+                          redirectTarget !== "/"
+                            ? `/sign-in?redirect=${encodeURIComponent(redirectTarget)}`
+                            : "/sign-in"
+                        }
                         className="font-semibold text-ink underline underline-offset-2 hover:text-black"
                       >
                         Sign in

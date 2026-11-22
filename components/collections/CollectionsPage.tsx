@@ -103,6 +103,7 @@ export function CollectionsPage() {
               image: imageUrl,
               gallery: galleryUrls.length ? galleryUrls : [imageUrl],
               description: bp.description,
+              gender: bp.gender,
               detailsList: [
                 `Certified ${purity} ${mat}`,
                 `Genuine ${stone} gemstone`,
@@ -125,6 +126,41 @@ export function CollectionsPage() {
       isMounted = false;
     };
   }, []);
+
+  // Sync URL search params with filters on initial load / navigation
+  useEffect(() => {
+    const paramCat = searchParams.get("category");
+    const paramStyle = searchParams.get("style");
+    const paramGender = searchParams.get("gender");
+    const paramMinPrice = searchParams.get("minPrice");
+    const paramMaxPrice = searchParams.get("maxPrice");
+    const paramOccasion = searchParams.get("occasion");
+    const paramMaterial = searchParams.get("material");
+    const paramGemstone = searchParams.get("gemstone");
+
+    if (
+      paramCat ||
+      paramStyle ||
+      paramGender ||
+      paramMinPrice ||
+      paramMaxPrice ||
+      paramOccasion ||
+      paramMaterial ||
+      paramGemstone
+    ) {
+      setFilters((prev) => ({
+        ...prev,
+        categories: paramCat ? [paramCat] : prev.categories,
+        styles: paramStyle ? [paramStyle] : prev.styles,
+        gender: paramGender || prev.gender,
+        minPrice: paramMinPrice ? Number(paramMinPrice) : prev.minPrice,
+        maxPrice: paramMaxPrice ? Number(paramMaxPrice) : prev.maxPrice,
+        occasion: paramOccasion || prev.occasion,
+        materials: paramMaterial ? [paramMaterial] : prev.materials,
+        gemstones: paramGemstone ? [paramGemstone] : prev.gemstones,
+      }));
+    }
+  }, [searchParams]);
 
 
   // Toggle hero pill filter
@@ -210,8 +246,57 @@ export function CollectionsPage() {
       }
 
       // Style filter
-      if (filters.styles.length > 0 && !filters.styles.includes(product.style)) {
+      if (
+        filters.styles.length > 0 &&
+        !filters.styles.some((s) => s.toLowerCase() === (product.style || "").toLowerCase())
+      ) {
         return false;
+      }
+
+      // Gender filter
+      if (filters.gender && product.gender) {
+        const fg = filters.gender.toUpperCase();
+        const pg = product.gender.toUpperCase();
+        if (fg !== pg && pg !== "UNISEX") {
+          return false;
+        }
+      }
+
+      // Occasion filter (smart matching)
+      if (filters.occasion) {
+        const occ = filters.occasion.toLowerCase();
+        if (occ.includes("wedding")) {
+          const isWeddingRelated =
+            product.category.toLowerCase().includes("ring") ||
+            (product.style || "").toLowerCase().includes("classic") ||
+            (product.style || "").toLowerCase().includes("romantic") ||
+            (product.gemstone || "").toLowerCase().includes("diamond");
+          if (!isWeddingRelated) return false;
+        } else if (occ.includes("anniversary")) {
+          const isAnniversaryRelated =
+            (product.style || "").toLowerCase().includes("romantic") ||
+            (product.style || "").toLowerCase().includes("luxury") ||
+            (product.gemstone || "").toLowerCase().includes("diamond") ||
+            (product.gemstone || "").toLowerCase().includes("emerald");
+          if (!isAnniversaryRelated) return false;
+        } else if (occ.includes("graduation")) {
+          const isGraduationRelated =
+            (product.style || "").toLowerCase().includes("modern") ||
+            (product.style || "").toLowerCase().includes("minimal") ||
+            product.price <= 350;
+          if (!isGraduationRelated) return false;
+        } else if (occ.includes("celebration")) {
+          const isCelebrationRelated =
+            (product.style || "").toLowerCase().includes("luxury") ||
+            (product.style || "").toLowerCase().includes("bold") ||
+            product.price >= 200;
+          if (!isCelebrationRelated) return false;
+        } else if (occ.includes("just")) {
+          const isJustBecauseRelated =
+            (product.style || "").toLowerCase().includes("minimal") ||
+            product.price <= 250;
+          if (!isJustBecauseRelated) return false;
+        }
       }
 
       // Ring size filter
@@ -297,10 +382,12 @@ export function CollectionsPage() {
     filters.gemstones.length +
     filters.styles.length +
     filters.sizes.length +
-    (filters.maxPrice < 5000 ? 1 : 0) +
+    (filters.minPrice > 0 || filters.maxPrice < 5000 ? 1 : 0) +
     (filters.inStockOnly ? 1 : 0) +
     (filters.readyToShipOnly ? 1 : 0) +
-    (bestsellerOnly ? 1 : 0);
+    (bestsellerOnly ? 1 : 0) +
+    (filters.gender ? 1 : 0) +
+    (filters.occasion ? 1 : 0);
 
   // Dynamic applied filters chips
   const appliedChips = useMemo(() => {
@@ -366,14 +453,50 @@ export function CollectionsPage() {
       });
     });
 
-    if (filters.maxPrice < 5000) {
+    if (filters.minPrice > 0 || filters.maxPrice < 5000) {
+      const priceLabel =
+        filters.minPrice > 0 && filters.maxPrice < 5000
+          ? `€${filters.minPrice} – €${filters.maxPrice}`
+          : filters.minPrice > 0
+          ? `Over €${filters.minPrice}`
+          : `Under €${filters.maxPrice}`;
       chips.push({
         id: "price-range",
-        label: `Under $${filters.maxPrice.toLocaleString()}`,
+        label: priceLabel,
         onRemove: () =>
           handleFilterChange({
             ...filters,
+            minPrice: 0,
             maxPrice: 5000,
+          }),
+      });
+    }
+
+    if (filters.gender) {
+      chips.push({
+        id: `gender-${filters.gender}`,
+        label:
+          filters.gender.toUpperCase() === "FEMALE"
+            ? "For Her"
+            : filters.gender.toUpperCase() === "MALE"
+            ? "For Him"
+            : "For Someone Special",
+        onRemove: () =>
+          handleFilterChange({
+            ...filters,
+            gender: undefined,
+          }),
+      });
+    }
+
+    if (filters.occasion) {
+      chips.push({
+        id: `occasion-${filters.occasion}`,
+        label: `Occasion: ${filters.occasion.charAt(0).toUpperCase() + filters.occasion.slice(1).replace(/-/g, " ")}`,
+        onRemove: () =>
+          handleFilterChange({
+            ...filters,
+            occasion: undefined,
           }),
       });
     }

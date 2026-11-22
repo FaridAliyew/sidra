@@ -2,7 +2,7 @@
 
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRightIcon,
   DiamondIcon,
@@ -29,100 +29,54 @@ import forSomeoneImage from "@/app/images/for-someone.png";
 import giftBannerImage from "@/app/images/giftBanner.png";
 import giftBanner2Image from "@/app/images/giftBanner2.png";
 import graduationImage from "@/app/images/graduation.png";
-import img1 from "@/app/images/img1.png";
-import img2 from "@/app/images/img2.png";
-import img3 from "@/app/images/img3.png";
-import img4 from "@/app/images/img4.png";
-import img5 from "@/app/images/img5.png";
-import img6 from "@/app/images/img6.png";
 import justBecauseImage from "@/app/images/justBecause.png";
 import minimalImage from "@/app/images/minimal.png";
 import romanticImage from "@/app/images/romantic.png";
 import timelessImage from "@/app/images/timeless.png";
 import weddingImage from "@/app/images/wedding.png";
 
-type GiftImage = { label: string; image: StaticImageData };
+type GiftImage = { label: string; image: StaticImageData; href: string };
+
+// --- Backend product type ---
+interface BackendProduct {
+  id: number;
+  name: string;
+  originalPrice: number;
+  discountedPrice: number;
+  slug: string;
+  specifications?: { material?: string; stone?: string; purity?: string; style?: string };
+  colorAndSizes?: { imageUrls?: string[]; color?: string }[];
+  favoriteCount?: number;
+  salesCount?: number;
+}
 
 const OCCASIONS: GiftImage[] = [
-  { label: "Birthday", image: birthdayImage },
-  { label: "Anniversary", image: anniversaryImage },
-  { label: "Wedding", image: weddingImage },
-  { label: "Graduation", image: graduationImage },
-  { label: "Celebration", image: celebrationImage },
-  { label: "Just Because", image: justBecauseImage },
+  { label: "Birthday", image: birthdayImage, href: "/category?occasion=birthday" },
+  { label: "Anniversary", image: anniversaryImage, href: "/category?occasion=anniversary" },
+  { label: "Wedding", image: weddingImage, href: "/category?occasion=wedding" },
+  { label: "Graduation", image: graduationImage, href: "/category?occasion=graduation" },
+  { label: "Celebration", image: celebrationImage, href: "/category?occasion=celebration" },
+  { label: "Just Because", image: justBecauseImage, href: "/category?occasion=just-because" },
 ];
 
 const RECIPIENTS: GiftImage[] = [
-  { label: "For Her", image: forHerImage },
-  { label: "For Him", image: forHimImage },
-  { label: "For Someone Special", image: forSomeoneImage },
+  { label: "For Her", image: forHerImage, href: "/category?gender=FEMALE" },
+  { label: "For Him", image: forHimImage, href: "/category?gender=MALE" },
+  { label: "For Someone Special", image: forSomeoneImage, href: "/category?gender=UNISEX" },
 ];
 
 const STYLES: GiftImage[] = [
-  { label: "Romantic", image: romanticImage },
-  { label: "Timeless", image: timelessImage },
-  { label: "Minimal", image: minimalImage },
-  { label: "Bold", image: boldImage },
+  { label: "Romantic", image: romanticImage, href: "/category?style=Romantic" },
+  { label: "Timeless", image: timelessImage, href: "/category?style=Classic" },
+  { label: "Minimal", image: minimalImage, href: "/category?style=Minimal" },
+  { label: "Bold", image: boldImage, href: "/category?style=Bold" },
 ];
 
 const BUDGETS = [
-  "Under €500",
-  "€500 – €1,000",
-  "€1,000 – €2,500",
-  "Exceptional Gifts",
-];
-
-const PRODUCTS = [
-  {
-    id: "solitaire-ring",
-    brand: "Maison Éclat",
-    name: "Solitaire Diamond Ring",
-    material: "18K Gold · 0.50 ct",
-    price: "€2,450",
-    badge: "Bestseller",
-    image: img1,
-  },
-  {
-    id: "heart-necklace",
-    brand: "Veluna",
-    name: "Heart Necklace",
-    material: "18K Gold",
-    price: "€1,820",
-    image: img2,
-  },
-  {
-    id: "tennis-bracelet",
-    brand: "Atelier Noor",
-    name: "Tennis Bracelet",
-    material: "18K Gold",
-    price: "€3,200",
-    badge: "New",
-    image: img4,
-  },
-  {
-    id: "pearl-earrings",
-    brand: "Lumea",
-    name: "Pearl Drop Earrings",
-    material: "18K Gold",
-    price: "€1,980",
-    image: img3,
-  },
-  {
-    id: "eternity-ring",
-    brand: "Maison Éclat",
-    name: "Eternity Ring",
-    material: "18K Gold",
-    price: "€2,750",
-    image: img6,
-  },
-  {
-    id: "signature-pendant",
-    brand: "Atelier Noor",
-    name: "Signature Pendant",
-    material: "18K Gold",
-    price: "€2,150",
-    image: img5,
-  },
+  { label: "Under €500", href: "/category?minPrice=0&maxPrice=500" },
+  { label: "€500 – €1,000", href: "/category?minPrice=500&maxPrice=1000" },
+  { label: "€1,000 – €2,500", href: "/category?minPrice=1000&maxPrice=2500" },
+  { label: "Exceptional Gifts", href: "/category?minPrice=2500&maxPrice=5000" },
 ];
 
 const SERVICES = [
@@ -171,6 +125,21 @@ const TRUST_BADGES = [
   },
 ];
 
+// --- Skeleton loader for product cards ---
+function ProductCardSkeleton() {
+  return (
+    <div className="min-w-0 animate-pulse rounded-md border border-line/70 bg-cream-50">
+      <div className="aspect-[1.3] rounded-t-md bg-cream-200" />
+      <div className="p-2 sm:p-2.5">
+        <div className="mb-1 h-2.5 w-16 rounded bg-cream-200" />
+        <div className="mb-1 h-3 w-28 rounded bg-cream-200" />
+        <div className="mb-1.5 h-2.5 w-20 rounded bg-cream-200" />
+        <div className="h-3.5 w-14 rounded bg-cream-200" />
+      </div>
+    </div>
+  );
+}
+
 function ImageChoices({
   items,
   className = "",
@@ -185,7 +154,7 @@ function ImageChoices({
       {items.map((item) => (
         <Link
           key={item.label}
-          href={`/gifts?selection=${encodeURIComponent(item.label.toLowerCase())}`}
+          href={item.href}
           className="group cursor-pointer text-center"
         >
           <div className="relative aspect-[1.45] overflow-hidden rounded-md border border-line/50 bg-cream-200">
@@ -206,23 +175,29 @@ function ImageChoices({
   );
 }
 
-function ProductCard({
+// --- Backend-driven product card ---
+function BackendProductCard({
   product,
   liked,
   onToggle,
 }: {
-  product: (typeof PRODUCTS)[number];
+  product: BackendProduct;
   liked: boolean;
   onToggle: () => void;
 }) {
+  const imageUrl =
+    product.colorAndSizes?.[0]?.imageUrls?.[0] || null;
+  const material = [
+    product.specifications?.material,
+    product.specifications?.purity,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const price = product.discountedPrice ?? product.originalPrice;
+
   return (
     <article className="group min-w-0 rounded-md border border-line/70 bg-cream-50 transition-all hover:border-sand-400/80 hover:shadow-xs">
       <div className="relative aspect-[1.3] overflow-hidden rounded-t-md bg-[#efe4d9]">
-        {product.badge && (
-          <span className="absolute top-2 left-2 z-10 rounded-full bg-cream-50/95 px-2 py-0.5 text-[8.5px] font-medium tracking-wide text-rose-gold-dark shadow-2xs">
-            {product.badge}
-          </span>
-        )}
         <button
           type="button"
           onClick={onToggle}
@@ -235,26 +210,32 @@ function ProductCard({
             className={liked ? "fill-rose-gold text-rose-gold" : ""}
           />
         </button>
-        <Link href={`/product/${product.id}`} className="absolute inset-0 cursor-pointer">
-          <Image
-            src={product.image}
-            alt={product.name}
-            fill
-            sizes="(max-width: 640px) 45vw, 16vw"
-            className="translate-y-1 scale-[1.08] object-contain p-1 transition-transform duration-500 group-hover:scale-[1.14]"
-          />
+        <Link href={`/product/${product.slug}`} className="absolute inset-0 cursor-pointer">
+          {typeof imageUrl === "string" && imageUrl.length > 0 ? (
+            <Image
+              src={imageUrl}
+              alt={product.name}
+              fill
+              sizes="(max-width: 640px) 45vw, 16vw"
+              className="object-contain p-2 transition-transform duration-500 group-hover:scale-[1.06]"
+            />
+          ) : (
+            <div className="h-full w-full bg-cream-200" />
+          )}
         </Link>
       </div>
       <div className="p-2 sm:p-2.5">
-        <span className="block text-[11px] text-muted leading-tight">{product.brand}</span>
-        <Link href={`/product/${product.id}`} className="mt-0.5 block cursor-pointer">
+        <span className="block text-[11px] text-muted leading-tight capitalize">
+          {product.specifications?.style ?? "Sidra"}
+        </span>
+        <Link href={`/product/${product.slug}`} className="mt-0.5 block cursor-pointer">
           <h3 className="truncate text-[12.5px] font-medium text-ink transition-colors group-hover:text-rose-gold-dark sm:text-[13px]">
             {product.name}
           </h3>
         </Link>
-        <p className="mt-0.5 truncate text-[11px] text-muted">{product.material}</p>
+        <p className="mt-0.5 truncate text-[11px] text-muted">{material}</p>
         <p className="mt-1.5 text-[13.5px] font-semibold text-ink sm:text-[14px]">
-          {product.price}
+          €{price.toLocaleString()}
         </p>
       </div>
     </article>
@@ -263,6 +244,27 @@ function ProductCard({
 
 export function GiftsPage() {
   const [wishlist, setWishlist] = useState<Record<string, boolean>>({});
+  const [mostGifted, setMostGifted] = useState<BackendProduct[]>([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/products")
+      .then((r) => r.json())
+      .then((data) => {
+        const list: BackendProduct[] = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.value)
+          ? data.value
+          : [];
+        // Sort by favoriteCount desc, take first 6
+        const sorted = [...list]
+          .sort((a, b) => (b.favoriteCount ?? 0) - (a.favoriteCount ?? 0))
+          .slice(0, 6);
+        setMostGifted(sorted);
+      })
+      .catch(() => setMostGifted([]))
+      .finally(() => setProductsLoading(false));
+  }, []);
 
   return (
     <>
@@ -322,7 +324,7 @@ export function GiftsPage() {
                 Shop by Occasion
               </h2>
               <Link
-                href="/gifts?view=all-occasions"
+                href="/category"
                 className="flex cursor-pointer items-center gap-1.5 text-[12.5px] font-medium text-ink-soft transition-colors hover:text-ink sm:text-[13px]"
               >
                 <span>View all</span>
@@ -365,11 +367,11 @@ export function GiftsPage() {
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
               {BUDGETS.map((budget) => (
                 <Link
-                  key={budget}
-                  href={`/gifts?budget=${encodeURIComponent(budget)}`}
+                  key={budget.label}
+                  href={budget.href}
                   className="cursor-pointer rounded-xl border border-line/60 bg-cream-200/70 px-4 py-3.5 text-center text-[13px] font-medium text-ink transition-colors hover:border-sand-400 hover:bg-cream-200 sm:text-[13.5px]"
                 >
-                  {budget}
+                  {budget.label}
                 </Link>
               ))}
             </div>
@@ -382,7 +384,7 @@ export function GiftsPage() {
                 Most Gifted
               </h2>
               <Link
-                href="/featured"
+                href="/category"
                 className="flex cursor-pointer items-center gap-1.5 text-[12.5px] font-medium text-ink-soft transition-colors hover:text-ink sm:text-[13px]"
               >
                 <span>View all</span>
@@ -390,19 +392,29 @@ export function GiftsPage() {
               </Link>
             </div>
             <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 md:grid-cols-6">
-              {PRODUCTS.map((product) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  liked={!!wishlist[product.id]}
-                  onToggle={() =>
-                    setWishlist((current) => ({
-                      ...current,
-                      [product.id]: !current[product.id],
-                    }))
-                  }
-                />
-              ))}
+              {productsLoading
+                ? Array.from({ length: 6 }).map((_, i) => (
+                    <ProductCardSkeleton key={i} />
+                  ))
+                : mostGifted.length > 0
+                ? mostGifted.map((product) => (
+                    <BackendProductCard
+                      key={product.id}
+                      product={product}
+                      liked={!!wishlist[String(product.id)]}
+                      onToggle={() =>
+                        setWishlist((current) => ({
+                          ...current,
+                          [String(product.id)]: !current[String(product.id)],
+                        }))
+                      }
+                    />
+                  ))
+                : (
+                  <p className="col-span-full text-center text-[13px] text-muted py-8">
+                    No products available at the moment.
+                  </p>
+                )}
             </div>
           </section>
 
@@ -430,7 +442,7 @@ export function GiftsPage() {
                   </p>
                 </div>
                 <Link
-                  href="/collections"
+                  href="/category"
                   className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-sm border border-ink/80 px-3.5 py-1.5 text-[11.5px] font-medium text-ink backdrop-blur-2xs transition-colors hover:bg-ink hover:text-white sm:px-4 sm:py-2 sm:text-[12px]"
                 >
                   <span>Explore the Gift Guide</span>

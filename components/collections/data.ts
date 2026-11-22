@@ -36,6 +36,7 @@ export type RingProduct = {
   gallery?: (StaticImageData | string)[];
   description?: string;
   detailsList?: string[];
+  gender?: string;
 };
 
 export const HERO_PILLS = [
