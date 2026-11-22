@@ -32,8 +32,17 @@ export async function fetchProducts(): Promise<BackendProduct[]> {
 
 export async function fetchProductById(id: string | number): Promise<any | null> {
   try {
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+    };
+    if (typeof window === "undefined") {
+      headers["User-Agent"] =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+    }
+
     const res = await fetch(`${SELLER_API}/api/v1/product/${id}`, {
-      next: { revalidate: 60 },
+      headers,
+      cache: "no-store",
     });
     if (!res.ok) return null;
     return await res.json();
