@@ -149,7 +149,7 @@ export function CreateAccountPage() {
         {/* ====================================================== */}
         {/* MOBILE & TABLET TOP HERO BANNER STRIP (lg:hidden)      */}
         {/* ====================================================== */}
-        <div className="relative w-full overflow-hidden border-b border-line/70 bg-cream-100 min-h-[170px] sm:min-h-[200px] md:min-h-[225px] lg:hidden">
+        <div className="relative w-full overflow-hidden border-b border-line/70 bg-cream-100 min-h-42.5 sm:min-h-50 md:min-h-56.25 lg:hidden">
           {/* Mobile Image: createAccountHeroImg */}
           <div className="sm:hidden absolute inset-0">
             <Image
@@ -159,7 +159,7 @@ export function CreateAccountPage() {
               priority
               className="object-cover object-[80%_center]"
             />
-            <div className="absolute inset-0 bg-gradient-to-r from-[#fcfaf7]/95 via-[#fcfaf7]/80 to-transparent pointer-events-none" />
+            <div className="absolute inset-0 bg-linear-to-r from-[#fcfaf7]/95 via-[#fcfaf7]/80 to-transparent pointer-events-none" />
           </div>
 
           {/* Tablet Image: heroSecImg */}
@@ -171,12 +171,12 @@ export function CreateAccountPage() {
               priority
               className="object-cover object-[80%_center]"
             />
-            <div className="absolute inset-0 bg-gradient-to-r from-[#fcfaf7]/95 via-[#fcfaf7]/75 to-transparent pointer-events-none" />
+            <div className="absolute inset-0 bg-linear-to-r from-[#fcfaf7]/95 via-[#fcfaf7]/75 to-transparent pointer-events-none" />
           </div>
 
-          <div className="relative z-10 mx-auto max-w-[1440px] px-5 sm:px-8 py-5 sm:py-7 flex items-center h-full min-h-[170px] sm:min-h-[200px] md:min-h-[225px]">
+          <div className="relative z-10 mx-auto max-w-360 px-5 sm:px-8 py-5 sm:py-7 flex items-center h-full min-h-42.5 sm:min-h-50 md:min-h-56.25">
             {/* Mobile Text (sm:hidden) */}
-            <div className="sm:hidden max-w-[220px]">
+            <div className="sm:hidden max-w-55">
               <h2 className="font-serif text-[22px] font-normal text-ink leading-[1.2]">
                 <span className="italic block">A More</span>
                 <span>Beautiful Tomorrow</span>
@@ -201,12 +201,12 @@ export function CreateAccountPage() {
         {/* ====================================================== */}
         {/* MAIN 50/50 SPLIT SECTION                               */}
         {/* ====================================================== */}
-        <section className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10 py-6 sm:py-8 lg:pt-0 lg:pb-12">
+        <section className="mx-auto max-w-360 px-4 sm:px-6 lg:px-10 py-6 sm:py-8 lg:pt-0 lg:pb-12">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-10 xl:gap-14 items-stretch">
             {/* ====================================================== */}
             {/* LEFT COLUMN: Hero Banner with Image (Exact 50% split)  */}
             {/* ====================================================== */}
-            <div className="relative hidden lg:flex flex-col justify-between overflow-hidden shadow-2xs min-h-[920px] p-8 xl:p-12">
+            <div className="relative hidden lg:flex flex-col justify-between overflow-hidden shadow-2xs min-h-230 p-8 xl:p-12">
               <Image
                 src={createAccountHeroImg}
                 alt="Sidra Fine Jewellery - A More Beautiful Tomorrow"
@@ -217,7 +217,7 @@ export function CreateAccountPage() {
               />
 
               {/* Soft overlay gradient ensuring clean typography contrast */}
-              <div className="absolute inset-0 bg-gradient-to-b from-white/40 via-transparent to-black/10 pointer-events-none" />
+              <div className="absolute inset-0 bg-linear-to-b from-white/40 via-transparent to-black/10 pointer-events-none" />
 
               {/* Top Text Content */}
               <div className="relative z-10 max-w-md pt-2 xl:pt-4">
@@ -281,7 +281,7 @@ export function CreateAccountPage() {
 
               {/* Lower Section: Accent line and 2 uppercase copy lines */}
               <div className="relative z-10 mt-auto pt-16">
-                <div className="w-12 h-0.5 bg-[#b8875f] mb-4" />
+                <div className="w-12 h-0.5 bg-rose-gold mb-4" />
                 <div className="space-y-1 text-[11px] xl:text-[11.5px] font-semibold tracking-wider text-ink/85 uppercase">
                   <p>TIMELESS PIECES</p>
                   <p>BRIGHTER STORIES</p>
@@ -293,7 +293,7 @@ export function CreateAccountPage() {
             {/* RIGHT COLUMN: Create Account Form                      */}
             {/* ====================================================== */}
             <div className="flex flex-col justify-center py-4 lg:py-6">
-              <div className="w-full max-w-[460px] mx-auto">
+              <div className="w-full max-w-115 mx-auto">
                 {/* Back to Home Link */}
                 <Link
                   href="/"
@@ -467,10 +467,10 @@ export function CreateAccountPage() {
                               <CheckCircleIcon
                                 width={15}
                                 height={15}
-                                className="text-emerald-600 shrink-0 stroke-[2]"
+                                className="text-emerald-600 shrink-0 stroke-2"
                               />
                             ) : (
-                              <div className="size-[15px] rounded-full border border-line shrink-0 grid place-items-center" />
+                              <div className="size-3.75 rounded-full border border-line shrink-0 grid place-items-center" />
                             )}
                             <span
                               className={
@@ -615,7 +615,7 @@ export function CreateAccountPage() {
         {/* ====================================================== */}
         <section
           aria-label="Buyer protection and guarantees"
-          className="hidden md:block mx-auto max-w-[1440px] px-4 py-8 sm:px-6 lg:px-10 lg:py-10 border-t border-line/60"
+          className="hidden md:block mx-auto max-w-360 px-4 py-8 sm:px-6 lg:px-10 lg:py-10 border-t border-line/60"
         >
           <div className="grid grid-cols-4 gap-3 sm:gap-4 lg:gap-8">
             {TRUST_BADGES.map((badge) => {

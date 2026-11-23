@@ -29,16 +29,22 @@ const cardTone: Record<NewsletterStatus, string> = {
 
 const linkCls = "text-ink underline underline-offset-2 hover:text-ink-soft";
 
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "https://user-api.sidra.gold";
+
 export function NewsletterSignup({ initialStatus = "idle" }: { initialStatus?: NewsletterStatus }) {
   const [status, setStatus] = useState<NewsletterStatus>(initialStatus);
   const [email, setEmail] = useState("");
   const [consent, setConsent] = useState(false);
   const [errorText, setErrorText] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const ready = consent && emailRe.test(email);
+  const ready = consent && emailRe.test(email) && !loading;
 
-  const onSubmit = (e: FormEvent) => {
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (loading) return;
+
     if (!emailRe.test(email)) {
       setErrorText("Lütfen geçerli bir e-posta adresi girin.");
       setStatus("error");
@@ -49,8 +55,39 @@ export function NewsletterSignup({ initialStatus = "idle" }: { initialStatus?: N
       setStatus("error");
       return;
     }
-    // TODO: abunəlik API sorğusunu bura əlavə edin (İYS qeydi daxil)
-    setStatus("success");
+
+    setLoading(true);
+    setErrorText("");
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/home/newsletter/subscribe`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(
+          data?.message || data?.error || "Abonelik işlemi sırasında bir hata oluştu."
+        );
+      }
+
+      setStatus("success");
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Sunucu ile bağlantı kurulamadı. Lütfen tekrar deneyin.";
+      setErrorText(message);
+      setStatus("error");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const unsubscribed = status === "unsubscribed";
@@ -83,6 +120,7 @@ export function NewsletterSignup({ initialStatus = "idle" }: { initialStatus?: N
                   id="nl-email"
                   type="email"
                   value={email}
+                  disabled={loading || success}
                   onChange={(e) => {
                     setEmail(e.target.value);
                     if (error) setStatus("idle");
@@ -90,7 +128,7 @@ export function NewsletterSignup({ initialStatus = "idle" }: { initialStatus?: N
                   placeholder="E-posta adresiniz"
                   autoComplete="email"
                   aria-invalid={error}
-                  className="h-12 w-full rounded-lg border border-line bg-white pl-10 pr-4 text-sm text-ink placeholder:text-ink-soft focus:border-ink focus:outline-none"
+                  className="h-12 w-full rounded-lg border border-line bg-white pl-10 pr-4 text-sm text-ink placeholder:text-ink-soft focus:border-ink focus:outline-none disabled:opacity-60"
                 />
               </div>
 
@@ -99,6 +137,7 @@ export function NewsletterSignup({ initialStatus = "idle" }: { initialStatus?: N
                   <input
                     type="checkbox"
                     checked={consent}
+                    disabled={loading || success}
                     onChange={(e) => {
                       setConsent(e.target.checked);
                       if (error) setStatus("idle");
@@ -130,10 +169,17 @@ export function NewsletterSignup({ initialStatus = "idle" }: { initialStatus?: N
             {!success && !unsubscribed && (
               <button
                 type="submit"
+                disabled={loading}
                 aria-disabled={!ready}
-                className="inline-flex h-16 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-sm font-medium text-white transition-colors hover:bg-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 focus-visible:ring-offset-2 aria-disabled:bg-stone-400 aria-disabled:hover:bg-stone-400 sm:h-18 lg:h-12 lg:w-72 lg:shrink-0"
+                className="inline-flex h-16 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-sm font-medium text-white transition-colors hover:bg-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70 aria-disabled:bg-stone-400 aria-disabled:hover:bg-stone-400 sm:h-18 lg:h-12 lg:w-72 lg:shrink-0"
               >
-                Abone Ol <ArrowRightIcon className="h-4 w-4" />
+                {loading ? (
+                  "Gönderiliyor..."
+                ) : (
+                  <>
+                    Abone Ol <ArrowRightIcon className="h-4 w-4" />
+                  </>
+                )}
               </button>
             )}
           </div>

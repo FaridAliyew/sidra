@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ComponentType, type FormEvent } from "react";
+import { useEffect, useState, type ComponentType, type FormEvent } from "react";
 import {
   AlertIcon,
   ArrowRightIcon,
@@ -23,13 +23,48 @@ import { btnOutline, btnPrimary } from "../shared/ui";
 
 type ChannelKey = "email" | "sms" | "phone";
 
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "https://user-api.sidra.gold";
+
+const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function getAuthToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const directToken =
+      localStorage.getItem("accessToken") ||
+      localStorage.getItem("token") ||
+      localStorage.getItem("sidra_token");
+    if (directToken) return directToken;
+
+    const currentUserRaw = localStorage.getItem("sidra_current_user");
+    if (currentUserRaw) {
+      const parsed = JSON.parse(currentUserRaw);
+      return parsed?.token || parsed?.accessToken || null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 const channels: { key: ChannelKey; title: string; desc: string; Icon: ComponentType<IconProps> }[] = [
   { key: "email", title: "E-posta", desc: "Kampanyalar, yeni koleksiyon, özel teklifler", Icon: MailIcon },
   { key: "sms", title: "SMS", desc: "Özel indirimler ve önemli duyurular", Icon: ChatIcon },
   { key: "phone", title: "Telefon Araması", desc: "Özel teklif ve hizmet bilgilendirmeleri", Icon: PhoneIcon },
 ];
 
-function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+function Toggle({
+  checked,
+  onChange,
+  label,
+  disabled,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+  disabled?: boolean;
+}) {
   return (
     <div className="flex shrink-0 items-center gap-2">
       <button
@@ -37,8 +72,9 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
         role="switch"
         aria-checked={checked}
         aria-label={label}
+        disabled={disabled}
         onClick={() => onChange(!checked)}
-        className={`relative h-6 w-11 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 focus-visible:ring-offset-2 ${
+        className={`relative h-6 w-11 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 focus-visible:ring-offset-2 disabled:opacity-60 ${
           checked ? "bg-ink" : "bg-line"
         }`}
       >
@@ -56,20 +92,219 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
 export function CommunicationPreferences() {
   const [email, setEmail] = useState("");
   const [consent, setConsent] = useState(false);
-  const [error, setError] = useState(false);
+  const [errorText, setErrorText] = useState("");
   const [done, setDone] = useState(false);
-  const [prefs, setPrefs] = useState<Record<ChannelKey, boolean>>({ email: true, sms: false, phone: false });
+  const [submitting, setSubmitting] = useState(false);
 
-  const onSubmit = (e: FormEvent) => {
+  const [prefs, setPrefs] = useState<Record<ChannelKey, boolean>>({
+    email: true,
+    sms: false,
+    phone: false,
+  });
+  const [consentVersion, setConsentVersion] = useState("v1");
+  const [emailOrderUpdates, setEmailOrderUpdates] = useState(true);
+  const [smsOrderUpdates, setSmsOrderUpdates] = useState(true);
+  const [prefsLoading, setPrefsLoading] = useState(false);
+  const [prefsNotice, setPrefsNotice] = useState<{ type: "success" | "error"; text: string } | null>(
+    null
+  );
+
+  // Mövcud əlaqə seçimlərini gətir (GET /api/v1/consent)
+  useEffect(() => {
+    const token = getAuthToken();
+    if (!token) return;
+
+    let cancelled = false;
+    setPrefsLoading(true);
+
+    fetch(`${API_BASE_URL}/api/v1/consent`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return res.json();
+      })
+      .then((data) => {
+        if (cancelled || !data) return;
+        setPrefs({
+          email: Boolean(data.emailMarketing),
+          sms: Boolean(data.smsMarketing),
+          phone: Boolean(data.phoneMarketing),
+        });
+        if (typeof data.consentVersion === "string") setConsentVersion(data.consentVersion);
+        if (typeof data.emailOrderUpdates === "boolean") setEmailOrderUpdates(data.emailOrderUpdates);
+        if (typeof data.smsOrderUpdates === "boolean") setSmsOrderUpdates(data.smsOrderUpdates);
+      })
+      .catch(() => {
+        // Şəbəkə xətası olarsa mövcud dəyərlər qalır
+      })
+      .finally(() => {
+        if (!cancelled) setPrefsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Bültənə Abunə Ol (POST /api/v1/home/newsletter/subscribe)
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setDone(false);
-    if (!consent) {
-      setError(true);
+
+    if (!emailRe.test(email.trim())) {
+      setErrorText("Lütfen geçerli bir e-posta adresi girin.");
       return;
     }
-    setError(false);
-    // TODO: abunəlik API sorğusunu bura əlavə edin
-    setDone(true);
+    if (!consent) {
+      setErrorText("Devam edebilmek için ticari elektronik ileti onayınızı vermelisiniz.");
+      return;
+    }
+
+    setErrorText("");
+    setSubmitting(true);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/home/newsletter/subscribe`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(
+          data?.message || data?.error || "Abonelik işlemi sırasında bir hata oluştu."
+        );
+      }
+
+      setDone(true);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Sunucu ile bağlantı kurulamadı. Lütfen tekrar deneyin.";
+      setErrorText(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Kanal seçimlərini yenilə (PUT /api/v1/consent)
+  const handleChannelChange = async (key: ChannelKey, value: boolean) => {
+    const previous = { ...prefs };
+    const updated = { ...prefs, [key]: value };
+    setPrefs(updated);
+    setPrefsNotice(null);
+
+    const token = getAuthToken();
+    if (!token) {
+      setPrefsNotice({
+        type: "success",
+        text: "Tercihleriniz güncellendi. Kalıcı kayıt için hesabınıza giriş yapmanız gerekir.",
+      });
+      return;
+    }
+
+    setPrefsLoading(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/consent`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          emailMarketing: updated.email,
+          smsMarketing: updated.sms,
+          phoneMarketing: updated.phone,
+          emailOrderUpdates,
+          smsOrderUpdates,
+          consentVersion,
+        }),
+      });
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(
+          data?.message || data?.error || "Tercihler güncellenirken bir hata oluştu."
+        );
+      }
+
+      setPrefsNotice({
+        type: "success",
+        text: "İletişim tercihleriniz başarıyla güncellendi.",
+      });
+    } catch (err: unknown) {
+      setPrefs(previous);
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Tercihler kaydedilemedi. Lütfen tekrar deneyin.";
+      setPrefsNotice({ type: "error", text: msg });
+    } finally {
+      setPrefsLoading(false);
+    }
+  };
+
+  // Bütün kanallardan çıx (POST /api/v1/consent/unsubscribe)
+  const handleUnsubscribeAll = async () => {
+    const previous = { ...prefs };
+    setPrefs({ email: false, sms: false, phone: false });
+    setPrefsNotice(null);
+
+    const token = getAuthToken();
+    if (!token) {
+      setPrefsNotice({
+        type: "success",
+        text: "Tüm ticari ileti izinleriniz kapatıldı.",
+      });
+      return;
+    }
+
+    setPrefsLoading(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/consent/unsubscribe`, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(
+          data?.message || data?.error || "Abonelik iptali sırasında bir hata oluştu."
+        );
+      }
+
+      setPrefsNotice({
+        type: "success",
+        text: "Tüm pazarlama kanallarından başarıyla çıkış yapıldı.",
+      });
+    } catch (err: unknown) {
+      setPrefs(previous);
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "İşlem sırasında bir hata oluştu. Lütfen tekrar deneyin.";
+      setPrefsNotice({ type: "error", text: msg });
+    } finally {
+      setPrefsLoading(false);
+    }
   };
 
   return (
@@ -107,10 +342,14 @@ export function CommunicationPreferences() {
                 id="newsletter-email"
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                disabled={submitting}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (errorText) setErrorText("");
+                }}
                 placeholder="E-posta adresiniz"
                 autoComplete="email"
-                className="h-12 w-full rounded-lg border border-line bg-white px-4 pr-11 text-sm text-ink placeholder:text-ink-soft focus:border-ink focus:outline-none"
+                className="h-12 w-full rounded-lg border border-line bg-white px-4 pr-11 text-sm text-ink placeholder:text-ink-soft focus:border-ink focus:outline-none disabled:opacity-60"
               />
               <MailIcon className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
             </div>
@@ -119,9 +358,10 @@ export function CommunicationPreferences() {
               <input
                 type="checkbox"
                 checked={consent}
+                disabled={submitting}
                 onChange={(e) => {
                   setConsent(e.target.checked);
-                  if (e.target.checked) setError(false);
+                  if (e.target.checked) setErrorText("");
                 }}
                 className="peer sr-only"
               />
@@ -137,14 +377,24 @@ export function CommunicationPreferences() {
               </span>
             </label>
 
-            <button type="submit" className={`${btnPrimary} w-full`}>
-              Abone Ol <ArrowRightIcon className="h-4 w-4" />
+            <button
+              type="submit"
+              disabled={submitting}
+              className={`${btnPrimary} w-full disabled:cursor-not-allowed disabled:opacity-70`}
+            >
+              {submitting ? (
+                "Gönderiliyor..."
+              ) : (
+                <>
+                  Abone Ol <ArrowRightIcon className="h-4 w-4" />
+                </>
+              )}
             </button>
 
-            {error && (
+            {errorText && (
               <p role="alert" className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700 lg:text-sm">
                 <AlertIcon className="h-4 w-4 shrink-0" />
-                Devam edebilmek için ticari elektronik ileti onayınızı vermelisiniz.
+                {errorText}
               </p>
             )}
             {done && (
@@ -206,11 +456,25 @@ export function CommunicationPreferences() {
                 <Toggle
                   label={`${title} bildirimleri`}
                   checked={prefs[key]}
-                  onChange={(v) => setPrefs((p) => ({ ...p, [key]: v }))}
+                  disabled={prefsLoading}
+                  onChange={(v) => handleChannelChange(key, v)}
                 />
               </li>
             ))}
           </ul>
+
+          {prefsNotice && (
+            <p
+              role={prefsNotice.type === "error" ? "alert" : "status"}
+              className={`mt-3 rounded-lg border px-3 py-2 text-xs lg:text-sm ${
+                prefsNotice.type === "error"
+                  ? "border-red-200 bg-red-50 text-red-700"
+                  : "border-emerald-200 bg-emerald-50 text-emerald-800"
+              }`}
+            >
+              {prefsNotice.text}
+            </p>
+          )}
         </section>
 
         {/* İYS + Verileriniz Güvende */}
@@ -272,8 +536,9 @@ export function CommunicationPreferences() {
         </div>
         <button
           type="button"
-          onClick={() => setPrefs({ email: false, sms: false, phone: false })}
-          className={`${btnOutline} w-full shrink-0 lg:w-auto lg:min-w-56`}
+          disabled={prefsLoading}
+          onClick={handleUnsubscribeAll}
+          className={`${btnOutline} w-full shrink-0 disabled:opacity-60 lg:w-auto lg:min-w-56`}
         >
           Tümünden Çık
         </button>
