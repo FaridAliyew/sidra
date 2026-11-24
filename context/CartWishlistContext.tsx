@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useMemo, useRef } from "react";
 import { toggleFavoriteApi, fetchFavoriteProductsApi } from "@/lib/api/products";
+import { fetchCartApi, addToCartApi, removeCartItemApi } from "@/lib/api/cart";
 import type { BackendProduct } from "@/lib/api/types";
 import ring1 from "@/app/images/ring1.png";
 import ring2 from "@/app/images/ring2.png";
@@ -316,12 +317,45 @@ export function CartWishlistProvider({ children }: { children: React.ReactNode }
       }
     };
 
+    const syncBackendCart = async () => {
+      try {
+        const token = typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null;
+        if (!token) return;
+        const res = await fetchCartApi(token);
+        if (res.success && res.cart && Array.isArray(res.cart.items) && res.cart.items.length > 0) {
+          setCart((prev) => {
+            const existingIds = new Set(prev.map((p) => String(p.id)));
+            const newCartItems: CartItem[] = [];
+            res.cart!.items.forEach((bi) => {
+              const id = String(bi.productId);
+              if (!existingIds.has(id)) {
+                newCartItems.push({
+                  id,
+                  name: bi.productName || "Fine Jewellery",
+                  price: Math.round(bi.discountedPrice || bi.unitPrice || 0),
+                  image: bi.imageUrl || ring1,
+                  quantity: bi.quantity || 1,
+                  selectedSize: bi.size || "7",
+                  selectedMaterial: bi.goldKarat || "18K Gold",
+                });
+              }
+            });
+            return [...newCartItems, ...prev];
+          });
+        }
+      } catch (err) {
+        console.warn("Failed to sync backend cart:", err);
+      }
+    };
+
     if (isLoaded) {
       syncBackendFavorites();
+      syncBackendCart();
     }
 
     const onAuthChange = () => {
       syncBackendFavorites();
+      syncBackendCart();
     };
 
     window.addEventListener("sidra-auth-change", onAuthChange);
@@ -408,10 +442,34 @@ export function CartWishlistProvider({ children }: { children: React.ReactNode }
       ];
     });
     showToast(item.name, `Added to your Shopping Bag (${qty})`, "bag", item.image);
+
+    // Call backend API if user is authenticated
+    const token = typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null;
+    const numericId = parseInt(String(item.id), 10);
+    if (token && !isNaN(numericId)) {
+      addToCartApi(
+        {
+          productId: numericId,
+          quantity: qty,
+          ringSize: size || "7",
+          goldKarat: material || "18K",
+          color: "GOLD",
+        },
+        token
+      ).catch((err) => {
+        console.warn("Backend addToCartApi notice:", err);
+      });
+    }
   };
 
   const removeFromCart = (id: string) => {
     setCart((prev) => prev.filter((p) => p.id !== id));
+
+    const token = typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null;
+    const numericId = parseInt(String(id), 10);
+    if (token && !isNaN(numericId)) {
+      removeCartItemApi(numericId, "GOLD", undefined, token).catch(() => {});
+    }
   };
 
   const updateCartQty = (id: string, qty: number) => {

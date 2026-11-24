@@ -19,6 +19,7 @@ import {
   TruckIcon,
 } from "@/components/Icons";
 import { useCartWishlist } from "@/context/CartWishlistContext";
+import { createOrderApi, createPaymentInvoiceApi } from "@/lib/api/checkout";
 
 import ring1 from "@/app/images/ring1.png";
 import ring2 from "@/app/images/ring2.png";
@@ -350,10 +351,92 @@ export function ReviewPage() {
   const totalSellerCount = sellerGroups.length;
   const totalItemCount = sellerGroups.reduce((a, s) => a + s.items.reduce((b, it) => b + it.quantity, 0), 0);
 
-  const handleOrderAndPay = () => {
-    if (!agreed) return;
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleOrderAndPay = async () => {
+    if (!agreed || isSubmitting) return;
+    setIsSubmitting(true);
+
+    let realOrderId: number | string | null = null;
+    let realOrderNumber: string | null = null;
 
     try {
+      const token = typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null;
+      let fulfillmentType: "COURIER" | "BOUTIQUE" = "COURIER";
+      let shippingMethodCode = "BAKU_COURIER";
+
+      try {
+        const savedDeliv = localStorage.getItem("sidra_delivery_summary");
+        if (savedDeliv) {
+          const parsedDeliv = JSON.parse(savedDeliv);
+          if (parsedDeliv.fulfillmentType === "BOUTIQUE" || parsedDeliv.fulfillmentType === "COURIER") {
+            fulfillmentType = parsedDeliv.fulfillmentType;
+          }
+          if (parsedDeliv.shippingMethodCode) {
+            shippingMethodCode = parsedDeliv.shippingMethodCode;
+          }
+        }
+      } catch {}
+
+      // Attempt real backend order placement if authenticated
+      if (token) {
+        const orderRes = await createOrderApi(
+          {
+            fulfillmentType,
+            shippingMethodCode,
+            address: {
+              city: address.city || "Baku",
+              region: address.country || "Azerbaijan",
+              street: address.streetAddress || "Main Street",
+              postalCode: address.postalCode || "AZ1000",
+              finCode: "1234567",
+            },
+            paymentMethod: payment.method === "card" ? "CARD" : payment.method === "bank" ? "BANK_TRANSFER" : "CARD",
+          },
+          token
+        );
+
+        if (orderRes.success && orderRes.order) {
+          realOrderId = orderRes.order.orderId;
+          realOrderNumber = orderRes.order.orderNumber;
+
+          // Attempt payment invoice creation (PSP redirect if provided)
+          if (realOrderNumber && payment.method === "card") {
+            const invoiceRes = await createPaymentInvoiceApi(realOrderNumber, token);
+            if (invoiceRes.success && invoiceRes.invoice?.paymentUrl) {
+              // Store order info before external redirect
+              const confirmedPayload = {
+                orderId: realOrderNumber || `SID-${realOrderId}`,
+                backendOrderId: realOrderId,
+                orderDate: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
+                expectedDelivery: "25 – 28 Sep",
+                email: (address as any).email || "you@email.com",
+                address,
+                payment,
+                items: sellerGroups.flatMap((s) =>
+                  s.items.map((it) => ({
+                    id: it.id,
+                    brand: s.sellerName,
+                    name: it.name,
+                    specs: it.specs,
+                    quantity: it.quantity,
+                    price: it.price,
+                    image: it.image,
+                  }))
+                ),
+                subtotal: orderRes.order.subtotal ?? sellerGroups.reduce((acc, s) => acc + s.itemsSubtotal, 0),
+                deliveryFee: orderRes.order.deliveryFee ?? sellerGroups.reduce((acc, s) => acc + s.deliveryFee, 0),
+                estimatedTaxes: sellerGroups.reduce((acc, s) => acc + s.tax, 0),
+                total: orderRes.order.total ?? grandTotal,
+              };
+              localStorage.setItem("sidra_confirmed_order", JSON.stringify(confirmedPayload));
+              window.location.href = invoiceRes.invoice.paymentUrl;
+              return;
+            }
+          }
+        }
+      }
+
       const allItems: any[] = [];
       sellerGroups.forEach((s) => {
         s.items.forEach((it) => {
@@ -370,10 +453,11 @@ export function ReviewPage() {
       });
 
       const confirmedPayload = {
-        orderId: `SID-${Math.floor(200000 + Math.random() * 800000)}`,
+        orderId: realOrderNumber || `SID-${Math.floor(200000 + Math.random() * 800000)}`,
+        backendOrderId: realOrderId,
         orderDate: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
         expectedDelivery: "25 – 28 Sep",
-        email: "you@email.com",
+        email: (address as any).email || "you@email.com",
         address,
         payment,
         items: allItems,
@@ -386,9 +470,11 @@ export function ReviewPage() {
       localStorage.setItem("sidra_confirmed_order", JSON.stringify(confirmedPayload));
     } catch {
       // ignore
+    } finally {
+      setIsSubmitting(false);
     }
 
-    router.push("/order-confirmed");
+    router.push(realOrderId ? `/order-confirmed?orderId=${realOrderId}` : "/order-confirmed");
   };
 
   return (
@@ -1098,15 +1184,15 @@ export function ReviewPage() {
             <div className="w-full lg:w-auto shrink-0">
               <button
                 type="button"
-                disabled={!agreed}
+                disabled={!agreed || isSubmitting}
                 onClick={handleOrderAndPay}
                 className={`w-full lg:w-auto rounded-full px-8 py-3.5 text-[14px] font-semibold shadow-md transition-all active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap ${
-                  agreed
+                  agreed && !isSubmitting
                     ? "bg-ink text-white hover:bg-neutral-800"
                     : "bg-[#d8d8d8] text-[#8e8e8e] cursor-not-allowed"
                 }`}
               >
-                <span>Order &amp; Pay ${grandTotal.toLocaleString()}</span>
+                <span>{isSubmitting ? "Processing..." : `Order & Pay $${grandTotal.toLocaleString()}`}</span>
                 <ArrowRightIcon width={14} height={14} />
               </button>
             </div>

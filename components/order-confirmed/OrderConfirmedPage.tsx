@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { TopBar } from "../layout/TopBar";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
@@ -17,6 +18,9 @@ import {
   TruckIcon,
 } from "@/components/Icons";
 import { useCartWishlist, ProductItem } from "@/context/CartWishlistContext";
+import { fetchOrderByIdApi } from "@/lib/api/checkout";
+import { fetchProducts } from "@/lib/api/products";
+import type { BackendProduct } from "@/lib/api/types";
 
 import orderConfirmedHero from "@/app/images/orderConfirmedHero.png";
 import orderPhone from "@/app/images/orderPhone.png";
@@ -301,10 +305,12 @@ const DEFAULT_ORDER_DATA = {
 /* MAIN COMPONENT                                                     */
 /* ================================================================== */
 export function OrderConfirmedPage() {
+  const searchParams = useSearchParams();
   const { addToCart, toggleWishlist, isInWishlist } = useCartWishlist();
 
   // Dynamic order state
   const [order, setOrder] = useState(DEFAULT_ORDER_DATA);
+  const [dynamicRecommended, setDynamicRecommended] = useState<ProductItem[]>(RECOMMENDED_PRODUCTS);
 
   // Newsletter subscription
   const [newsletterEmail, setNewsletterEmail] = useState("");
@@ -315,8 +321,74 @@ export function OrderConfirmedPage() {
   const [hoverRating, setHoverRating] = useState(0);
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
 
-  // Load dynamic order from localStorage if available
+  // Fetch real recommended products
   useEffect(() => {
+    let isMounted = true;
+    fetchProducts().then((backendProducts) => {
+      if (!isMounted || !Array.isArray(backendProducts) || backendProducts.length === 0) return;
+      const mapped: ProductItem[] = backendProducts
+        .filter((bp: BackendProduct) => bp.colorAndSizes?.[0]?.imageUrls?.[0])
+        .slice(0, 4)
+        .map((bp: BackendProduct) => {
+          const img = bp.colorAndSizes[0].imageUrls[0];
+          const price = bp.discountedPrice || bp.originalPrice || 250;
+          const purity = bp.specifications?.purity || "18K";
+          const mat = bp.specifications?.material || "Gold";
+          const stone = bp.specifications?.stone && bp.specifications.stone !== "None" ? bp.specifications.stone : "Diamond";
+          return {
+            id: String(bp.id),
+            name: bp.name,
+            price: Math.round(price),
+            specs: `${purity} ${mat} • ${stone}`,
+            image: img,
+            category: bp.gender || "Jewellery",
+            brand: "SIDRA",
+          };
+        });
+      if (mapped.length > 0) {
+        setDynamicRecommended(mapped);
+      }
+    }).catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Load dynamic order from localStorage & backend if available
+  useEffect(() => {
+    const queryOrderId = searchParams.get("orderId");
+    const token = typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null;
+
+    if (queryOrderId && token) {
+      fetchOrderByIdApi(queryOrderId, token).then((res) => {
+        if (res.success && res.order) {
+          const bo = res.order;
+          setOrder((prev) => ({
+            ...prev,
+            orderId: bo.orderNumber || `SID-${bo.id || queryOrderId}`,
+            orderDate: bo.createdAt
+              ? new Date(bo.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+              : prev.orderDate,
+            subtotal: typeof bo.subtotal === "number" ? bo.subtotal : prev.subtotal,
+            deliveryFee: typeof bo.deliveryFee === "number" ? bo.deliveryFee : prev.deliveryFee,
+            total: typeof bo.total === "number" ? bo.total : prev.total,
+            items: Array.isArray(bo.items) && bo.items.length > 0
+              ? bo.items.map((it: any, idx: number) => ({
+                  id: String(it.productId || it.id || idx),
+                  brand: it.sellerName || "SIDRA",
+                  name: it.productName || it.name || "Fine Jewellery",
+                  specs: it.specifications || "18K Gold",
+                  size: it.size || "Standard",
+                  quantity: it.quantity || 1,
+                  price: it.unitPrice || it.price || 0,
+                  image: resolveProductImage(it, undefined, idx),
+                }))
+              : prev.items,
+          }));
+        }
+      }).catch(() => {});
+    }
+
     try {
       // 1. Try to load confirmed order payload
       const confirmedRaw = localStorage.getItem("sidra_confirmed_order");
@@ -431,10 +503,18 @@ export function OrderConfirmedPage() {
     return order.items.reduce((acc, it) => acc + (it.quantity || 1), 0);
   }, [order.items]);
 
-  const handleNewsletterSubmit = (e: React.FormEvent) => {
+  const handleNewsletterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newsletterEmail.trim()) return;
+    const cleanEmail = newsletterEmail.trim();
+    if (!cleanEmail) return;
     setNewsletterSubscribed(true);
+    try {
+      await fetch("/api/newsletter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+    } catch {}
   };
 
   const handleStarClick = (rating: number) => {
@@ -917,7 +997,7 @@ export function OrderConfirmedPage() {
 
             {/* Desktop: 4-Column Grid */}
             <div className="hidden lg:grid grid-cols-4 gap-5">
-              {RECOMMENDED_PRODUCTS.map((product) => {
+              {dynamicRecommended.map((product) => {
                 const inWishlist = isInWishlist(product.id);
 
                 return (
@@ -981,7 +1061,7 @@ export function OrderConfirmedPage() {
 
             {/* Mobile & Tablet: Horizontal Swipeable Carousel */}
             <div className="flex lg:hidden overflow-x-auto pb-4 pt-1 snap-x snap-mandatory gap-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-4 px-4 sm:-mx-6 sm:px-6">
-              {RECOMMENDED_PRODUCTS.map((product) => {
+              {dynamicRecommended.map((product) => {
                 const inWishlist = isInWishlist(product.id);
 
                 return (

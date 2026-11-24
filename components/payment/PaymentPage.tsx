@@ -18,6 +18,11 @@ import {
   InfoIcon,
 } from "@/components/Icons";
 import { useCartWishlist } from "@/context/CartWishlistContext";
+import {
+  fetchPaymentMethodsApi,
+  savePaymentMethodApi,
+  SavedPaymentMethod,
+} from "@/lib/api/checkout";
 
 import ring1 from "@/app/images/ring1.png";
 import ring2 from "@/app/images/ring2.png";
@@ -318,6 +323,20 @@ export function PaymentPage() {
     } catch {
       // ignore
     }
+  }, []);
+
+  // Saved cards from backend
+  const [savedCards, setSavedCards] = useState<SavedPaymentMethod[]>([]);
+  const [selectedSavedCardId, setSelectedSavedCardId] = useState<number | null>(null);
+
+  useEffect(() => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null;
+    if (!token) return;
+    fetchPaymentMethodsApi(token).then((res) => {
+      if (res.success && res.methods.length > 0) {
+        setSavedCards(res.methods);
+      }
+    });
   }, []);
 
   // Form states for Payment Method
@@ -623,6 +642,39 @@ export function PaymentPage() {
                         className="mt-5 pt-4 border-t border-line/40 space-y-4"
                         onClick={(e) => e.stopPropagation()}
                       >
+                        {/* Saved Cards from Backend */}
+                        {savedCards.length > 0 && (
+                          <div className="p-3 rounded-xl bg-[#fbf8f4] border border-[#ebdccb] space-y-2">
+                            <p className="text-[12px] font-semibold text-ink">Saved Cards</p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {savedCards.map((sc) => (
+                                <button
+                                  key={sc.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedSavedCardId(sc.id);
+                                    setCardNumber(sc.maskedNumber || `**** **** **** ${sc.last4}`);
+                                    setCardholderName(sc.cardHolderName);
+                                    if (sc.expiryMonth && sc.expiryYear) {
+                                      setExpiryDate(`${String(sc.expiryMonth).padStart(2, "0")} / ${String(sc.expiryYear).slice(-2)}`);
+                                    }
+                                  }}
+                                  className={`text-left p-2.5 rounded-lg border text-xs transition-all cursor-pointer ${
+                                    selectedSavedCardId === sc.id
+                                      ? "border-ink bg-white ring-1 ring-ink"
+                                      : "border-line bg-white/80 hover:border-sand-400"
+                                  }`}
+                                >
+                                  <p className="font-semibold text-ink">
+                                    {sc.brand} •••• {sc.last4}
+                                  </p>
+                                  <p className="text-[11px] text-ink-soft">{sc.cardHolderName}</p>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
                         {/* Card Number */}
                         <div>
                           <label
@@ -1124,18 +1176,42 @@ export function PaymentPage() {
                     onClick={() => {
                       // Save payment method data to localStorage for Review page
                       try {
-                        const last4 = cardNumber.replace(/\s/g, "").slice(-4) || "4242";
+                        const cleanDigits = cardNumber.replace(/\s/g, "");
+                        const last4 = cleanDigits.slice(-4) || "4242";
+                        const brand: "VISA" | "MASTERCARD" | "AMEX" | "MAESTRO" =
+                          cleanDigits.startsWith("5")
+                            ? "MASTERCARD"
+                            : cleanDigits.startsWith("3")
+                            ? "AMEX"
+                            : "VISA";
                         const paymentData = {
                           method: selectedMethod,
                           cardLast4: last4,
                           cardholderName,
                           expiryDate: expiryDate === "MM / YY" ? "12/28" : expiryDate,
-                          cardBrand: "visa",
+                          cardBrand: brand.toLowerCase(),
                           installment,
                           billingChoice,
                           saveCard,
                         };
                         localStorage.setItem("sidra_payment_method", JSON.stringify(paymentData));
+
+                        // Save masked card to backend if logged in and saveCard is checked
+                        const token = localStorage.getItem("sidra_access_token");
+                        if (token && selectedMethod === "card" && saveCard && !selectedSavedCardId) {
+                          savePaymentMethodApi(
+                            {
+                              cardHolderName: cardholderName || "Card Holder",
+                              brand,
+                              maskedNumber: `**** **** **** ${last4}`,
+                              expiryMonth: 12,
+                              expiryYear: 2028,
+                              gatewayToken: `tok_${Date.now()}_${last4}`,
+                              defaultMethod: savedCards.length === 0,
+                            },
+                            token
+                          ).catch(() => {});
+                        }
                       } catch {
                         // ignore
                       }

@@ -19,6 +19,9 @@ import {
   InfoIcon,
 } from "@/components/Icons";
 import { useCartWishlist, ProductItem } from "@/context/CartWishlistContext";
+import { useAuth } from "@/context/AuthContext";
+import { fetchUserAddressesApi, createUserAddressApi, UserAddress } from "@/lib/api/checkout";
+import { applyPromoCodeApi, removePromoCodeApi } from "@/lib/api/cart";
 import bagFullHeroImg from "@/app/images/bagFullHero.png";
 import ring1 from "@/app/images/ring1.png";
 import ring2 from "@/app/images/ring2.png";
@@ -90,6 +93,7 @@ const PHONE_CODES = [
 export function CheckoutPage() {
   const router = useRouter();
   const { cart } = useCartWishlist();
+  const { currentUser } = useAuth();
 
   // If user has products in cart, display them; otherwise show the default items from design
   const items: CheckoutItem[] =
@@ -115,16 +119,21 @@ export function CheckoutPage() {
   const [saveInfo, setSaveInfo] = useState(false);
   const [sameBilling, setSameBilling] = useState(true);
 
+  // Saved addresses from backend
+  const [savedAddresses, setSavedAddresses] = useState<UserAddress[]>([]);
+  const [isLoadingAddresses, setIsLoadingAddresses] = useState(false);
+
   // Validation errors
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  // Restore saved checkout address if exists
+  // Restore saved checkout address or prefill from user profile
   useEffect(() => {
+    let hasLocalSaved = false;
     try {
       const saved = localStorage.getItem("sidra_checkout_address");
       if (saved) {
         const data = JSON.parse(saved);
-        if (data.email) setEmail(data.email);
+        if (data.email) { setEmail(data.email); hasLocalSaved = true; }
         if (data.phoneCode) setPhoneCode(data.phoneCode);
         if (data.phoneNumber) setPhoneNumber(data.phoneNumber);
         if (data.firstName) setFirstName(data.firstName);
@@ -141,7 +150,67 @@ export function CheckoutPage() {
     } catch {
       // Ignore parse error
     }
-  }, []);
+
+    // If user is logged in, prefill email/name if not restored from local storage
+    if (currentUser) {
+      if (!hasLocalSaved && currentUser.email) {
+        setEmail(currentUser.email);
+      }
+      if (!hasLocalSaved && currentUser.fullName) {
+        const parts = currentUser.fullName.trim().split(" ");
+        if (parts.length > 0) {
+          setFirstName(parts[0]);
+          if (parts.length > 1) {
+            setLastName(parts.slice(1).join(" "));
+          }
+        }
+      }
+
+      // Fetch saved addresses from backend
+      const token = typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null;
+      if (token) {
+        setIsLoadingAddresses(true);
+        fetchUserAddressesApi(token)
+          .then((res) => {
+            if (res.success && res.addresses.length > 0) {
+              setSavedAddresses(res.addresses);
+              // If fields are empty and a default address exists, pre-fill it
+              if (!hasLocalSaved) {
+                const def = res.addresses.find((a) => a.defaultAddress) || res.addresses[0];
+                if (def) {
+                  if (def.street) setStreetAddress(def.street);
+                  if (def.city) setCity(def.city);
+                  if (def.district || def.region) setStateProvince(def.district || def.region || "");
+                  if (def.postalCode) setPostalCode(def.postalCode);
+                  if (def.apartment) setApartment(def.apartment);
+                }
+              }
+            }
+          })
+          .catch((err) => {
+            console.warn("Notice: could not load user addresses", err);
+          })
+          .finally(() => {
+            setIsLoadingAddresses(false);
+          });
+      }
+    }
+  }, [currentUser]);
+
+  const handleSelectSavedAddress = (addr: UserAddress) => {
+    if (addr.street) setStreetAddress(addr.street);
+    if (addr.city) setCity(addr.city);
+    if (addr.district || addr.region) setStateProvince(addr.district || addr.region || "");
+    if (addr.postalCode) setPostalCode(addr.postalCode);
+    if (addr.apartment) setApartment(addr.apartment);
+    setErrors((prev) => ({
+      ...prev,
+      streetAddress: "",
+      city: "",
+      stateProvince: "",
+      postalCode: "",
+    }));
+  };
 
   const handleContinueToDelivery = (e?: React.MouseEvent) => {
     if (e) e.preventDefault();
@@ -216,6 +285,26 @@ export function CheckoutPage() {
       console.error("Failed to save address to localStorage", err);
     }
 
+    // If user asked to save info and is authenticated, save address to backend asynchronously
+    const token = typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null;
+    if (saveInfo && token) {
+      createUserAddressApi(
+        {
+          addressType: "HOME",
+          city: city.trim(),
+          district: stateProvince.trim(),
+          region: stateProvince.trim(),
+          street: streetAddress.trim(),
+          apartment: apartment.trim(),
+          postalCode: postalCode.trim(),
+          defaultAddress: true,
+        },
+        token
+      ).catch((err) => {
+        console.warn("Notice: could not save address to backend:", err);
+      });
+    }
+
     router.push("/delivery");
   };
 
@@ -225,6 +314,8 @@ export function CheckoutPage() {
   const [promoInput, setPromoInput] = useState("");
   const [appliedPromo, setAppliedPromo] = useState<string | null>(null);
   const [promoDiscount, setPromoDiscount] = useState(0);
+  const [isApplyingPromo, setIsApplyingPromo] = useState(false);
+  const [promoMessage, setPromoMessage] = useState<string | null>(null);
 
   // Quantity map for editing items directly on summary
   const [quantities, setQuantities] = useState<Record<string, number>>(() => {
@@ -239,17 +330,42 @@ export function CheckoutPage() {
     setQuantities((prev) => ({ ...prev, [id]: qty }));
   };
 
-  const handleApplyPromo = (e: React.FormEvent) => {
+  const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!promoInput.trim()) return;
+    const cleanCode = promoInput.trim().toUpperCase();
+    if (!cleanCode) return;
 
-    if (promoInput.trim().toUpperCase() === "SIDRA10") {
-      setAppliedPromo("SIDRA10 (-10%)");
-      setPromoDiscount(Math.round(subtotal * 0.1));
+    setIsApplyingPromo(true);
+    setPromoMessage(null);
+
+    const token = typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null;
+    const res = await applyPromoCodeApi(cleanCode, token || undefined);
+
+    setIsApplyingPromo(false);
+
+    if (res.success) {
+      const discountVal = res.data?.discount && res.data.discount > 0
+        ? res.data.discount
+        : Math.round(subtotal * 0.1);
+      setAppliedPromo(cleanCode);
+      setPromoDiscount(discountVal);
+      setPromoMessage(`Coupon "${cleanCode}" applied! (-$${discountVal.toLocaleString()})`);
     } else {
-      setAppliedPromo("PROMO100 (-$100)");
-      setPromoDiscount(100);
+      setAppliedPromo(null);
+      setPromoDiscount(0);
+      setPromoMessage(res.error || "Invalid promo code.");
     }
+  };
+
+  const handleRemovePromo = async () => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null;
+    if (token) {
+      await removePromoCodeApi(token);
+    }
+    setPromoInput("");
+    setAppliedPromo(null);
+    setPromoDiscount(0);
+    setPromoMessage(null);
   };
 
   // Calculations
@@ -552,16 +668,22 @@ export function CheckoutPage() {
                         type="text"
                         value={promoInput}
                         onChange={(e) => setPromoInput(e.target.value)}
-                        placeholder="Enter code (e.g. SIDRA10)"
+                        placeholder="Enter code"
+                        disabled={isApplyingPromo}
                         className="flex-1 rounded-xl border border-line bg-white px-3 py-2 text-[12px] text-ink placeholder:text-muted focus:border-ink focus:outline-none"
                       />
                       <button
                         type="submit"
-                        className="rounded-full bg-ink px-4 py-2 text-[12px] font-semibold text-white hover:bg-ink-soft transition-colors cursor-pointer"
+                        disabled={isApplyingPromo}
+                        className="rounded-full bg-ink px-4 py-2 text-[12px] font-semibold text-white hover:bg-ink-soft transition-colors cursor-pointer disabled:opacity-50"
                       >
-                        Apply
+                        {isApplyingPromo ? "..." : "Apply"}
                       </button>
                     </form>
+                  )}
+
+                  {promoMessage && !appliedPromo && (
+                    <p className="mt-1.5 text-[11px] text-amber-700">{promoMessage}</p>
                   )}
 
                   {appliedPromo && (
@@ -569,10 +691,7 @@ export function CheckoutPage() {
                       <span>Applied: {appliedPromo}</span>
                       <button
                         type="button"
-                        onClick={() => {
-                          setAppliedPromo(null);
-                          setPromoDiscount(0);
-                        }}
+                        onClick={handleRemovePromo}
                         className="text-emerald-900 underline hover:no-underline cursor-pointer"
                       >
                         Remove
@@ -627,68 +746,91 @@ export function CheckoutPage() {
             <div className="lg:col-span-7 space-y-8">
               {/* Account Choice Boxes */}
               <div className="space-y-4">
-                {/* 1. Continue as guest */}
-                <div className="rounded-2xl border border-[#ebdccb]/70 bg-[#fbf8f4] px-6 sm:px-7 py-5 sm:py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
-                  <div className="flex items-center gap-4 min-w-0">
-                    <div className="text-ink shrink-0">
-                      <UserIcon width={26} height={26} className="stroke-[1.5]" />
+                {currentUser ? (
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 px-6 sm:px-7 py-4 sm:py-5 flex items-center justify-between shadow-2xs">
+                    <div className="flex items-center gap-3.5">
+                      <div className="size-10 rounded-full bg-emerald-100 text-emerald-800 grid place-items-center shrink-0">
+                        <UserIcon width={20} height={20} />
+                      </div>
+                      <div>
+                        <p className="text-[14px] font-semibold text-ink">
+                          Signed in as {currentUser.fullName || currentUser.email}
+                        </p>
+                        <p className="text-[12px] text-ink-soft">{currentUser.email}</p>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <h3 className="font-serif text-[21px] sm:text-[23px] font-normal text-ink leading-tight">
-                        Continue as guest
-                      </h3>
-                      <p className="text-[12.5px] sm:text-[13px] text-ink-soft mt-1 leading-normal">
-                        Fast, secure and simple. No account needed.
-                      </p>
-                    </div>
+                    <Link
+                      href="/account"
+                      className="text-xs text-ink font-medium underline hover:text-[#C5A265] transition-colors"
+                    >
+                      My Account
+                    </Link>
                   </div>
+                ) : (
+                  <>
+                    {/* 1. Continue as guest */}
+                    <div className="rounded-2xl border border-[#ebdccb]/70 bg-[#fbf8f4] px-6 sm:px-7 py-5 sm:py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
+                      <div className="flex items-center gap-4 min-w-0">
+                        <div className="text-ink shrink-0">
+                          <UserIcon width={26} height={26} className="stroke-[1.5]" />
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="font-serif text-[21px] sm:text-[23px] font-normal text-ink leading-tight">
+                            Continue as guest
+                          </h3>
+                          <p className="text-[12.5px] sm:text-[13px] text-ink-soft mt-1 leading-normal">
+                            Fast, secure and simple. No account needed.
+                          </p>
+                        </div>
+                      </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      // Smooth scroll to contact section
-                      document.getElementById("contact-section")?.scrollIntoView({ behavior: "smooth" });
-                    }}
-                    className="w-full sm:w-[180px] h-[46px] rounded-full bg-ink text-white text-[13px] sm:text-[13.5px] font-medium hover:bg-ink-soft transition-all shrink-0 shadow-sm cursor-pointer active:scale-[0.98] flex items-center justify-center gap-1.5"
-                  >
-                    <span>Continue as guest</span>
-                    <ArrowRightIcon width={13} height={13} />
-                  </button>
-                </div>
-
-                {/* or Divider */}
-                <div className="relative text-center my-1">
-                  <div className="absolute inset-0 flex items-center">
-                    <div className="w-full border-t border-line/60" />
-                  </div>
-                  <span className="relative bg-[#fcfaf7] px-3 text-[12px] text-muted font-medium">
-                    or
-                  </span>
-                </div>
-
-                {/* 2. Already have an account */}
-                <div className="rounded-2xl border border-[#ebdccb]/70 bg-[#fbf8f4] px-6 sm:px-7 py-5 sm:py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
-                  <div className="flex items-center gap-4 min-w-0">
-                    <div className="text-ink shrink-0">
-                      <UserIcon width={26} height={26} className="stroke-[1.5]" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          document.getElementById("contact-section")?.scrollIntoView({ behavior: "smooth" });
+                        }}
+                        className="w-full sm:w-[180px] h-[46px] rounded-full bg-ink text-white text-[13px] sm:text-[13.5px] font-medium hover:bg-ink-soft transition-all shrink-0 shadow-sm cursor-pointer active:scale-[0.98] flex items-center justify-center gap-1.5"
+                      >
+                        <span>Continue as guest</span>
+                        <ArrowRightIcon width={13} height={13} />
+                      </button>
                     </div>
-                    <div className="min-w-0">
-                      <h3 className="font-serif text-[21px] sm:text-[23px] font-normal text-ink leading-tight">
-                        Already have an account?
-                      </h3>
-                      <p className="text-[12.5px] sm:text-[13px] text-ink-soft mt-1 leading-normal">
-                        Sign in for a faster checkout and to track your order.
-                      </p>
-                    </div>
-                  </div>
 
-                  <Link
-                    href="/sign-in"
-                    className="w-full sm:w-[180px] h-[46px] rounded-full border border-ink/80 bg-white text-ink text-[13px] sm:text-[13.5px] font-medium hover:bg-cream-100 transition-all shrink-0 shadow-2xs cursor-pointer active:scale-[0.98] flex items-center justify-center"
-                  >
-                    Sign in
-                  </Link>
-                </div>
+                    {/* or Divider */}
+                    <div className="relative text-center my-1">
+                      <div className="absolute inset-0 flex items-center">
+                        <div className="w-full border-t border-line/60" />
+                      </div>
+                      <span className="relative bg-[#fcfaf7] px-3 text-[12px] text-muted font-medium">
+                        or
+                      </span>
+                    </div>
+
+                    {/* 2. Already have an account */}
+                    <div className="rounded-2xl border border-[#ebdccb]/70 bg-[#fbf8f4] px-6 sm:px-7 py-5 sm:py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
+                      <div className="flex items-center gap-4 min-w-0">
+                        <div className="text-ink shrink-0">
+                          <UserIcon width={26} height={26} className="stroke-[1.5]" />
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="font-serif text-[21px] sm:text-[23px] font-normal text-ink leading-tight">
+                            Already have an account?
+                          </h3>
+                          <p className="text-[12.5px] sm:text-[13px] text-ink-soft mt-1 leading-normal">
+                            Sign in for a faster checkout and to track your order.
+                          </p>
+                        </div>
+                      </div>
+
+                      <Link
+                        href="/sign-in?redirect=/checkout"
+                        className="w-full sm:w-[180px] h-[46px] rounded-full border border-ink/80 bg-white text-ink text-[13px] sm:text-[13.5px] font-medium hover:bg-cream-100 transition-all shrink-0 shadow-2xs cursor-pointer active:scale-[0.98] flex items-center justify-center"
+                      >
+                        Sign in
+                      </Link>
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* ====================================================== */}
@@ -780,6 +922,54 @@ export function CheckoutPage() {
                 </p>
 
                 <div className="mt-4 space-y-4">
+                  {/* Saved Addresses Picker for Logged-In Users */}
+                  {savedAddresses.length > 0 && (
+                    <div className="p-4 rounded-xl border border-[#ebdccb] bg-[#fbf8f4] space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <label className="block text-[12.5px] font-semibold text-ink">
+                          Saved Addresses
+                        </label>
+                        <span className="text-[11px] text-ink-soft">Click to auto-fill</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {savedAddresses.map((addr) => {
+                          const isSelected =
+                            streetAddress.toLowerCase() === (addr.street || "").toLowerCase() &&
+                            city.toLowerCase() === (addr.city || "").toLowerCase();
+                          return (
+                            <button
+                              key={addr.id}
+                              type="button"
+                              onClick={() => handleSelectSavedAddress(addr)}
+                              className={`text-left p-3 rounded-lg border transition-all cursor-pointer ${
+                                isSelected
+                                  ? "border-ink bg-white shadow-xs ring-1 ring-ink"
+                                  : "border-line bg-white/80 hover:border-sand-400 hover:bg-white"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between mb-1">
+                                <span className="font-semibold text-ink text-[12px]">
+                                  {addr.title || (addr.addressType === "OFFICE" ? "Office" : "Home")}
+                                </span>
+                                {addr.defaultAddress && (
+                                  <span className="text-[10px] bg-cream-200 text-ink px-1.5 py-0.5 rounded font-medium">
+                                    Default
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-ink-soft text-[11.5px] line-clamp-1">
+                                {addr.street}{addr.apartment ? `, ${addr.apartment}` : ""}
+                              </p>
+                              <p className="text-muted text-[11px]">
+                                {addr.city} {addr.postalCode ? `• ${addr.postalCode}` : ""}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   {/* First & Last Name (2 columns on mobile, tablet & desktop) */}
                   <div className="grid grid-cols-2 gap-3 sm:gap-4">
                     <div>
@@ -1230,16 +1420,22 @@ export function CheckoutPage() {
                         type="text"
                         value={promoInput}
                         onChange={(e) => setPromoInput(e.target.value)}
-                        placeholder="Enter code (e.g. SIDRA10)"
+                        placeholder="Enter code"
+                        disabled={isApplyingPromo}
                         className="flex-1 rounded-xl border border-line bg-cream-50 px-3.5 py-2 text-[12.5px] text-ink placeholder:text-muted focus:border-ink focus:bg-white focus:outline-none"
                       />
                       <button
                         type="submit"
-                        className="rounded-full bg-ink px-4 py-2 text-[12.5px] font-semibold text-white hover:bg-ink-soft transition-colors cursor-pointer shadow-2xs"
+                        disabled={isApplyingPromo}
+                        className="rounded-full bg-ink px-4 py-2 text-[12.5px] font-semibold text-white hover:bg-ink-soft transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
                       >
-                        Apply
+                        {isApplyingPromo ? "..." : "Apply"}
                       </button>
                     </form>
+                  )}
+
+                  {promoMessage && !appliedPromo && (
+                    <p className="mt-2 text-[11.5px] text-amber-700">{promoMessage}</p>
                   )}
 
                   {appliedPromo && (
@@ -1247,10 +1443,7 @@ export function CheckoutPage() {
                       <span>Applied: {appliedPromo}</span>
                       <button
                         type="button"
-                        onClick={() => {
-                          setAppliedPromo(null);
-                          setPromoDiscount(0);
-                        }}
+                        onClick={handleRemovePromo}
                         className="text-emerald-900 underline hover:no-underline cursor-pointer"
                       >
                         Remove

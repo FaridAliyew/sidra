@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { Metadata } from "next";
 import { OrderConfirmedPage } from "@/components/order-confirmed/OrderConfirmedPage";
 
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function OrderConfirmed() {
-  return <OrderConfirmedPage />;
+  return (
+    <Suspense fallback={null}>
+      <OrderConfirmedPage />
+    </Suspense>
+  );
 }
