@@ -396,3 +396,43 @@ export async function savePaymentMethodApi(
     return { success: false, error: err.message || "Network error" };
   }
 }
+
+export interface PaymentStatusResult {
+  orderNumber?: string;
+  invoiceUuid?: string;
+  paymentStatus?: string;
+  orderStatus?: string;
+  message?: string;
+  failureReason?: string;
+}
+
+// 10. Check payment status by orderNumber or invoiceUuid
+export async function checkPaymentStatusApi(
+  params: { orderNumber?: string; invoiceUuid?: string },
+  token?: string
+): Promise<{ success: boolean; status?: PaymentStatusResult; error?: string }> {
+  try {
+    const endpoint = params.invoiceUuid
+      ? `${USER_API}/api/v1/payment/invoice/${encodeURIComponent(params.invoiceUuid)}/status`
+      : params.orderNumber
+      ? `${USER_API}/api/v1/payment/orders/${encodeURIComponent(params.orderNumber)}/status`
+      : null;
+
+    if (!endpoint) return { success: false, error: "Missing orderNumber or invoiceUuid" };
+
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const res = await fetch(endpoint, { headers, cache: "no-store" });
+    const json = await res.json().catch(() => null);
+
+    if (!res.ok) {
+      return { success: false, error: json?.message || `Error ${res.status}` };
+    }
+
+    return { success: true, status: json };
+  } catch (err: any) {
+    console.error("checkPaymentStatusApi error:", err);
+    return { success: false, error: err.message || "Network error" };
+  }
+}

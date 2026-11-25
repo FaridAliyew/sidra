@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { TopBar } from "../layout/TopBar";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
@@ -13,6 +14,9 @@ import {
   MapPinIcon,
 } from "@/components/Icons";
 import { useCartWishlist, ProductItem } from "@/context/CartWishlistContext";
+import { checkPaymentStatusApi } from "@/lib/api/checkout";
+import { fetchProducts } from "@/lib/api/products";
+import type { BackendProduct } from "@/lib/api/types";
 
 import ring1 from "@/app/images/ring1.png";
 import ring2 from "@/app/images/ring2.png";
@@ -213,7 +217,59 @@ const DEFAULT_FAILED_ITEMS = [
 /* MAIN COMPONENT                                                     */
 /* ================================================================== */
 export function PaymentFailedPage() {
+  const searchParams = useSearchParams();
   const { cart, addToCart, toggleWishlist, isInWishlist } = useCartWishlist();
+  const [dynamicRecommended, setDynamicRecommended] = useState<ProductItem[]>(RECOMMENDED_PRODUCTS);
+  const [failureDetail, setFailureDetail] = useState<string | null>(null);
+
+  // Check payment status from backend if orderNumber or invoiceUuid is present, and load real products
+  useEffect(() => {
+    let isMounted = true;
+    const orderNumber = searchParams.get("orderNumber") || undefined;
+    const invoiceUuid = searchParams.get("invoiceUuid") || undefined;
+    const token = typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null;
+
+    if (orderNumber || invoiceUuid) {
+      checkPaymentStatusApi({ orderNumber, invoiceUuid }, token || undefined)
+        .then((res) => {
+          if (isMounted && res.success && res.status) {
+            const msg = res.status.failureReason || res.status.message;
+            if (msg) setFailureDetail(msg);
+          }
+        })
+        .catch(() => {});
+    }
+
+    fetchProducts()
+      .then((backendProducts) => {
+        if (!isMounted || !Array.isArray(backendProducts) || backendProducts.length === 0) return;
+        const mapped: ProductItem[] = backendProducts
+          .filter((bp: BackendProduct) => bp.colorAndSizes?.[0]?.imageUrls?.[0])
+          .slice(0, 4)
+          .map((bp: BackendProduct) => {
+            const img = bp.colorAndSizes[0].imageUrls[0];
+            const price = bp.discountedPrice || bp.originalPrice || 250;
+            const purity = bp.specifications?.purity || "18K";
+            const mat = bp.specifications?.material || "Gold";
+            const stone = bp.specifications?.stone && bp.specifications.stone !== "None" ? bp.specifications.stone : "Diamond";
+            return {
+              id: String(bp.id),
+              name: bp.name,
+              price: Math.round(price),
+              specs: `${purity} ${mat} • ${stone}`,
+              image: img,
+              category: bp.gender || "Jewellery",
+              brand: "SIDRA",
+            };
+          });
+        if (mapped.length > 0) setDynamicRecommended(mapped);
+      })
+      .catch(() => {});
+
+    return () => {
+      isMounted = false;
+    };
+  }, [searchParams]);
 
   // Dynamic user data states
   const [address, setAddress] = useState({
@@ -398,7 +454,7 @@ export function PaymentFailedPage() {
                   Payment Couldn&apos;t Be Completed
                 </h1>
                 <p className="mt-2 text-[13px] sm:text-[14px] text-ink-soft leading-relaxed max-w-2xl">
-                  We were unable to process your payment. Your card was declined by the bank. Please try again or use a different payment method.
+                  {failureDetail || "We were unable to process your payment. Your card was declined by the bank. Please try again or use a different payment method."}
                 </p>
               </div>
             </div>
@@ -629,7 +685,7 @@ export function PaymentFailedPage() {
 
             {/* Desktop: 5-Column Grid */}
             <div className="hidden lg:grid grid-cols-5 gap-4">
-              {RECOMMENDED_PRODUCTS.map((product) => {
+              {dynamicRecommended.map((product) => {
                 const inWishlist = isInWishlist(product.id);
 
                 return (
@@ -678,7 +734,7 @@ export function PaymentFailedPage() {
 
             {/* Mobile & Tablet: Horizontal Swipeable Carousel */}
             <div className="flex lg:hidden overflow-x-auto pb-4 pt-1 snap-x snap-mandatory gap-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-4 px-4 sm:-mx-6 sm:px-6">
-              {RECOMMENDED_PRODUCTS.map((product) => {
+              {dynamicRecommended.map((product) => {
                 const inWishlist = isInWishlist(product.id);
 
                 return (

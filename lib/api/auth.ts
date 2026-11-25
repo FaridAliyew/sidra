@@ -135,3 +135,140 @@ export async function sendOtpApi(email: string): Promise<AuthResult<{ message: s
     return { success: false, error: "Network error. Please check your connection." };
   }
 }
+
+// 5. Forgot Password API (POST /api/v1/auth/forgot-password)
+export async function forgotPasswordApi(
+  email: string
+): Promise<AuthResult<{ message?: string; channel?: string; expiresInSeconds?: number }> & { rateLimited?: boolean }> {
+  try {
+    const res = await fetch(`${USER_API}/api/v1/auth/forgot-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email.trim() }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (res.status === 429) {
+      return {
+        success: false,
+        rateLimited: true,
+        error: data.message || "Too many requests. Please wait a minute before trying again.",
+      };
+    }
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: data.message || data.error || "Could not send password reset code. Please check your email.",
+      };
+    }
+
+    return { success: true, data };
+  } catch (err) {
+    console.error("forgotPasswordApi error:", err);
+    return { success: false, error: "Network error. Please check your connection." };
+  }
+}
+
+// 6. Verify Email OTP API (POST /api/v1/auth/otp/verify)
+export async function verifyEmailOtpApi(
+  email: string,
+  otp: string
+): Promise<AuthResult<{ verified?: boolean; message?: string }> & { expired?: boolean; rateLimited?: boolean }> {
+  try {
+    const res = await fetch(`${USER_API}/api/v1/auth/otp/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email.trim(), otp, code: otp }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (res.status === 429) {
+      return { success: false, rateLimited: true, error: data.message || "Too many attempts. Please wait." };
+    }
+
+    if (!res.ok || data.verified === false) {
+      const msg = (data.message || data.error || "Invalid verification code.").toString();
+      return {
+        success: false,
+        expired: msg.toLowerCase().includes("expired"),
+        error: msg,
+      };
+    }
+
+    return { success: true, data };
+  } catch (err) {
+    console.error("verifyEmailOtpApi error:", err);
+    return { success: false, error: "Network error. Please check your connection." };
+  }
+}
+
+// 7. Verify Password Reset OTP API (POST /api/v1/auth/verify-otp)
+export async function verifyResetOtpApi(
+  email: string,
+  otp: string
+): Promise<AuthResult<{ valid?: boolean; resetToken?: string; message?: string }> & { expired?: boolean; rateLimited?: boolean }> {
+  try {
+    const res = await fetch(`${USER_API}/api/v1/auth/verify-otp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email.trim(), otp, code: otp }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (res.status === 429) {
+      return { success: false, rateLimited: true, error: data.message || "Too many attempts. Please wait." };
+    }
+
+    if (!res.ok || data.valid === false) {
+      const msg = (data.message || data.error || "Invalid or expired reset code.").toString();
+      return {
+        success: false,
+        expired: msg.toLowerCase().includes("expired"),
+        error: msg,
+      };
+    }
+
+    return { success: true, data };
+  } catch (err) {
+    console.error("verifyResetOtpApi error:", err);
+    return { success: false, error: "Network error. Please check your connection." };
+  }
+}
+
+// 8. Reset Password API (POST /api/v1/auth/reset-password)
+export async function resetPasswordApi(payload: {
+  email?: string;
+  resetToken: string;
+  newPassword: string;
+}): Promise<AuthResult<{ message?: string; passwordUpdated?: boolean }>> {
+  try {
+    const res = await fetch(`${USER_API}/api/v1/auth/reset-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: payload.email?.trim(),
+        resetToken: payload.resetToken,
+        token: payload.resetToken,
+        newPassword: payload.newPassword,
+      }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      return {
+        success: false,
+        error: data.message || data.error || "Could not reset password. Your reset link may have expired.",
+      };
+    }
+
+    return { success: true, data };
+  } catch (err) {
+    console.error("resetPasswordApi error:", err);
+    return { success: false, error: "Network error. Please check your connection." };
+  }
+}

@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { TopBar } from "../layout/TopBar";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
@@ -15,6 +16,9 @@ import {
   ShieldCheckIcon,
 } from "@/components/Icons";
 import { useCartWishlist, ProductItem } from "@/context/CartWishlistContext";
+import { checkPaymentStatusApi } from "@/lib/api/checkout";
+import { fetchProducts } from "@/lib/api/products";
+import type { BackendProduct } from "@/lib/api/types";
 
 import weddingImg from "@/app/images/wedding.png";
 import ring1 from "@/app/images/ring1.png";
@@ -196,7 +200,57 @@ const DEFAULT_FAILED_ITEMS = [
 ];
 
 export function OrderFailedPage() {
+  const searchParams = useSearchParams();
   const { cart, toggleWishlist, isInWishlist } = useCartWishlist();
+  const [dynamicYouMayAlsoLike, setDynamicYouMayAlsoLike] = useState<ProductItem[]>(YOU_MAY_ALSO_LIKE_ITEMS);
+  const [paymentStatusLabel, setPaymentStatusLabel] = useState<string>("verifying");
+
+  useEffect(() => {
+    let isMounted = true;
+    const orderNumber = searchParams.get("orderNumber") || undefined;
+    const invoiceUuid = searchParams.get("invoiceUuid") || undefined;
+    const token = typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null;
+
+    if (orderNumber || invoiceUuid) {
+      checkPaymentStatusApi({ orderNumber, invoiceUuid }, token || undefined)
+        .then((res) => {
+          if (isMounted && res.success && res.status?.paymentStatus) {
+            setPaymentStatusLabel(res.status.paymentStatus.toLowerCase());
+          }
+        })
+        .catch(() => {});
+    }
+
+    fetchProducts()
+      .then((backendProducts) => {
+        if (!isMounted || !Array.isArray(backendProducts) || backendProducts.length === 0) return;
+        const mapped: ProductItem[] = backendProducts
+          .filter((bp: BackendProduct) => bp.colorAndSizes?.[0]?.imageUrls?.[0])
+          .slice(0, 4)
+          .map((bp: BackendProduct) => {
+            const img = bp.colorAndSizes[0].imageUrls[0];
+            const price = bp.discountedPrice || bp.originalPrice || 250;
+            const purity = bp.specifications?.purity || "18K";
+            const mat = bp.specifications?.material || "Gold";
+            const stone = bp.specifications?.stone && bp.specifications.stone !== "None" ? bp.specifications.stone : "Diamond";
+            return {
+              id: String(bp.id),
+              name: bp.name,
+              price: Math.round(price),
+              specs: `${purity} ${mat} • ${stone}`,
+              image: img,
+              category: bp.gender || "Jewellery",
+              brand: "SIDRA",
+            };
+          });
+        if (mapped.length > 0) setDynamicYouMayAlsoLike(mapped);
+      })
+      .catch(() => {});
+
+    return () => {
+      isMounted = false;
+    };
+  }, [searchParams]);
 
   // Dynamic state loaded from localStorage
   const [address, setAddress] = useState({
@@ -585,7 +639,7 @@ export function OrderFailedPage() {
                   onMouseMove={handleMouseMove}
                   className="flex lg:grid lg:grid-cols-4 gap-3.5 overflow-x-auto lg:overflow-visible snap-x snap-mandatory pb-2 select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 >
-                  {YOU_MAY_ALSO_LIKE_ITEMS.map((product) => {
+                  {dynamicYouMayAlsoLike.map((product) => {
                     const inWishlist = isInWishlist(product.id);
                     return (
                       <div
@@ -595,19 +649,21 @@ export function OrderFailedPage() {
                         <div className="rounded-xl border border-line/60 bg-white p-3 hover:shadow-xs transition-shadow">
                           {/* Image Thumbnail with NO padding (p-0) */}
                           <div className="relative aspect-square w-full rounded-lg bg-[#f7f5f2] border border-line/40 overflow-hidden flex items-center justify-center p-0">
-                            <Image
-                              src={product.image}
-                              alt={product.name}
-                              fill
-                              sizes="(max-width: 768px) 195px, 220px"
-                              className="object-contain group-hover:scale-105 transition-transform duration-300"
-                            />
+                            <Link href={`/category/${product.id}`} className="absolute inset-0 block">
+                              <Image
+                                src={product.image}
+                                alt={product.name}
+                                fill
+                                sizes="(max-width: 768px) 195px, 220px"
+                                className="object-contain group-hover:scale-105 transition-transform duration-300"
+                              />
+                            </Link>
                             {/* Wishlist Button */}
                             <button
                               type="button"
                               onClick={() => toggleWishlist(product)}
                               aria-label={inWishlist ? "Remove from wishlist" : "Add to wishlist"}
-                              className={`absolute top-2 right-2 p-1.5 rounded-full backdrop-blur-xs transition-colors cursor-pointer ${
+                              className={`absolute top-2 right-2 p-1.5 rounded-full backdrop-blur-xs transition-colors cursor-pointer z-10 ${
                                 inWishlist
                                   ? "bg-rose-50 text-rose-600"
                                   : "bg-white/80 text-ink/70 hover:text-ink hover:bg-white"
@@ -619,9 +675,11 @@ export function OrderFailedPage() {
 
                           {/* Info */}
                           <div className="mt-2.5">
-                            <h4 className="text-[12.5px] sm:text-[13px] font-semibold text-ink leading-snug line-clamp-1">
-                              {product.name}
-                            </h4>
+                            <Link href={`/category/${product.id}`}>
+                              <h4 className="text-[12.5px] sm:text-[13px] font-semibold text-ink leading-snug line-clamp-1 hover:text-[#C5A265] transition-colors">
+                                {product.name}
+                              </h4>
+                            </Link>
                             <p className="font-semibold text-ink text-[13px] sm:text-[13.5px] mt-0.5">
                               ${product.price.toLocaleString()}
                             </p>
@@ -727,7 +785,7 @@ export function OrderFailedPage() {
                   </div>
                   <div>
                     <h4 className="text-[12.5px] sm:text-[13px] font-bold text-[#8c4b12] leading-tight">
-                      Payment status: verifying
+                      Payment status: {paymentStatusLabel}
                     </h4>
                     <p className="text-[11.5px] sm:text-[12px] text-[#7d501d] leading-relaxed mt-1">
                       Your payment has been authorized and is being confirmed. No final charge has been made yet.

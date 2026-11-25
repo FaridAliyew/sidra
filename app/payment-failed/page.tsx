@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { Metadata } from "next";
 import { PaymentFailedPage } from "@/components/payment-failed/PaymentFailedPage";
 
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function PaymentFailed() {
-  return <PaymentFailedPage />;
+  return (
+    <Suspense fallback={null}>
+      <PaymentFailedPage />
+    </Suspense>
+  );
 }

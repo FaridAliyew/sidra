@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { TopBar } from "../layout/TopBar";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
@@ -20,6 +20,12 @@ import {
   PaperPlaneSolidIcon,
 } from "@/components/Icons";
 import { useAuth } from "@/context/AuthContext";
+import {
+  verifyEmailOtpApi,
+  verifyResetOtpApi,
+  sendOtpApi,
+  forgotPasswordApi,
+} from "@/lib/api/auth";
 import verifyEmailImg from "@/app/images/verifyEmailImg.png";
 import verifyEmailMiniImg from "@/app/images/verifyEmailMini.png";
 
@@ -33,7 +39,11 @@ type VerificationState =
 
 export function VerifyEmailPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { currentUser } = useAuth();
+
+  const queryEmail = searchParams.get("email") || "";
+  const mode = searchParams.get("mode") || "verify";
 
   const [otp, setOtp] = useState<string[]>(["", "", "", "", "", ""]);
   const [verState, setVerState] = useState<VerificationState>("default");
@@ -44,7 +54,7 @@ export function VerifyEmailPage() {
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   // Format masked email: e.g. "huse***@gmail.com"
-  const rawEmail = currentUser?.email || "huseyn@gmail.com";
+  const rawEmail = queryEmail || currentUser?.email || "huseyn@gmail.com";
   const [username, domain] = rawEmail.split("@");
   const maskedEmail =
     username.length > 4
@@ -115,7 +125,7 @@ export function VerifyEmailPage() {
     inputRefs.current[lastFilled]?.focus();
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const code = otp.join("");
 
@@ -126,20 +136,55 @@ export function VerifyEmailPage() {
 
     setIsLoading(true);
 
-    setTimeout(() => {
+    if (mode === "reset") {
+      const res = await verifyResetOtpApi(rawEmail, code);
       setIsLoading(false);
-      // Example verification condition: code "000000" triggers expired, anything else valid
-      if (code === "000000") {
-        setVerState("expired_code");
-      } else if (code === "111111") {
-        setVerState("invalid_code");
-      } else {
-        setVerState("success");
+
+      if (res.rateLimited) {
+        setVerState("rate_limited");
+        setRateLimitCountdown(60);
+        return;
       }
-    }, 600);
+
+      if (!res.success || !res.data?.resetToken) {
+        setVerState(res.expired ? "expired_code" : "invalid_code");
+        return;
+      }
+
+      router.push(
+        `/reset-password?email=${encodeURIComponent(rawEmail)}&token=${encodeURIComponent(res.data.resetToken)}`
+      );
+      return;
+    }
+
+    const res = await verifyEmailOtpApi(rawEmail, code);
+    setIsLoading(false);
+
+    if (res.rateLimited) {
+      setVerState("rate_limited");
+      setRateLimitCountdown(60);
+      return;
+    }
+
+    if (!res.success) {
+      setVerState(res.expired ? "expired_code" : "invalid_code");
+      return;
+    }
+
+    setVerState("success");
   };
 
-  const handleSendNewCode = () => {
+  const handleSendNewCode = async () => {
+    const res = mode === "reset"
+      ? await forgotPasswordApi(rawEmail)
+      : await sendOtpApi(rawEmail);
+
+    if ((res as any).rateLimited) {
+      setVerState("rate_limited");
+      setRateLimitCountdown(60);
+      return;
+    }
+
     setVerState("new_code_sent");
     setCountdown(60);
     setOtp(["", "", "", "", "", ""]);
