@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import {
   ArrowRightIcon, BagIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon,
@@ -16,6 +16,17 @@ import { useSellerProfile } from "./SellerSessionBoundary";
 import { activities, DRAFT_KEY, PREFILL_KEY, hasDuplicateBranchIds, parseBusinessDraft, phoneCountries, type Branch, type BusinessData } from "./business-information-model";
 import styles from "./BusinessInformation.module.css";
 import { SellerApiAvailabilityNotice } from "./SellerApiAvailabilityNotice";
+import { useAdminApiResource } from "./admin-api-data";
+import { workspaceRequest, WorkspaceClientError } from "@/lib/seller-workspace/client";
+import { saveBusinessContactProfile } from "@/lib/seller-workspace/legacy-brand-contact";
+
+type LegalData = {
+  legalName?: string; tradeName?: string; registeredAddress?: string; representativeName?: string;
+  mersis?: string; kepAddress?: string;
+  voen?: string; representativeFin?: string; jurisdiction?: string; organizationType?: string;
+  countryCode?: string; vkn?: string; verifiedEmail?: string; verifiedPhone?: string;
+  localRegistrationId?: string; localTaxId?: string;
+};
 
 function DetailIcon({ name }: { name: "store" | "tag" | "mail" | "pin" | "settings" | "bell" | "edit" }) {
   const paths = {
@@ -74,17 +85,28 @@ function Field({ id, title, optional, icon, value, onChange, type = "text", plac
 
 export function BusinessInformation() {
   const router = useRouter();
+  const legalResource = useAdminApiResource<LegalData>("legal");
+  const submissionLock = useRef(false);
   const sellerProfile = useSellerProfile();
   const accountName = sellerProfile?.brandName || sellerProfile?.fullName || "Your Business";
   const rawDraft = useSyncExternalStore(subscribeDraft, getDraftSnapshot, () => "");
   const savedData = useMemo(() => parseBusinessDraft(rawDraft), [rawDraft]);
   const [edits, setEdits] = useState<BusinessData | null>(null);
-  const data = edits ?? savedData;
+  const data = edits ?? (rawDraft ? savedData : {
+    ...savedData,
+    ...(typeof legalResource.data?.legalName === "string" ? { legalName: legalResource.data.legalName } : {}),
+    ...(typeof legalResource.data?.tradeName === "string" ? { tradeName: legalResource.data.tradeName } : {}),
+    ...(typeof legalResource.data?.mersis === "string" ? { mersis: legalResource.data.mersis } : {}),
+    ...(typeof legalResource.data?.registeredAddress === "string" ? { address: legalResource.data.registeredAddress } : {}),
+    ...(typeof legalResource.data?.representativeName === "string" ? { representative: legalResource.data.representativeName } : {}),
+    ...(typeof legalResource.data?.kepAddress === "string" ? { kep: legalResource.data.kepAddress } : {}),
+  });
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [showMore, setShowMore] = useState(false);
-  const [status, setStatus] = useState("");
+  const [message, setStatus] = useState("");
+  const status = message || legalResource.error;
   const [signingOut, setSigningOut] = useState(false);
   const [selectedBranch, setSelectedBranch] = useState("main");
   const [stageOffset, setStageOffset] = useState(0);
@@ -124,13 +146,54 @@ export function BusinessInformation() {
     } catch { setStatus("Could not sign out. Please try again."); setSigningOut(false); }
   }
 
-  function continueToVerification(event: FormEvent<HTMLFormElement>) {
+  async function continueToVerification(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submissionLock.current) return;
     if (hasDuplicateBranchIds(data.branches)) {
       setStatus("Please use a different Branch ID for each location.");
       return;
     }
-    if (saveDraft()) router.push("/admin/onboarding/identity-verification");
+    if (!saveDraft()) return;
+    if (!data.tradeName.trim()) {
+      setStatus("Your local draft is saved. Store / Trade Name is required by the legal service before continuing.");
+      return;
+    }
+    if (![data.legalName, data.address, data.representative].every((value) => value.trim())) {
+      setStatus("Your local draft is saved. Complete the legal business name, registered address and authorized representative before continuing.");
+      return;
+    }
+    if (!legalResource.data && legalResource.status !== 404) {
+      setStatus("Your local draft is saved. " + (legalResource.error || "Existing legal details must finish loading before saving."));
+      return;
+    }
+    const actorId = sellerProfile?.id;
+    if (!actorId) { setStatus("Your local draft is saved. Verify the current seller account before saving."); return; }
+    submissionLock.current = true;
+    let saveAccepted = false;
+    let contactsConfirmed = false;
+    try {
+      await saveBusinessContactProfile(actorId, { tradeName: data.tradeName, email: data.email, phone: country.label + data.phone.replace(/\s/g, "") });
+      contactsConfirmed = true;
+      let current: LegalData = {};
+      try { current = await workspaceRequest<LegalData>("legal", {}, undefined, undefined, actorId); }
+      catch (error) { if (!(error instanceof WorkspaceClientError) || error.status !== 404) throw error; }
+      const contextKeys = ["voen", "representativeFin", "jurisdiction", "organizationType", "countryCode", "vkn", "verifiedEmail", "verifiedPhone", "localRegistrationId", "localTaxId"] as const;
+      const context = Object.fromEntries(contextKeys.filter((key) => typeof current[key] === "string").map((key) => [key, current[key]]));
+      const fields = {
+        legalName: data.legalName.trim(), tradeName: data.tradeName.trim(), registeredAddress: data.address.trim(),
+        representativeName: data.representative.trim(), mersis: data.mersis.trim(), kepAddress: data.kep.trim(),
+      };
+      await workspaceRequest("saveLegal", {}, { ...context, ...fields }, undefined, actorId);
+      saveAccepted = true;
+      const confirmed = await workspaceRequest<LegalData>("legal", {}, undefined, undefined, actorId);
+      if ((Object.keys(fields) as (keyof typeof fields)[]).some((key) => confirmed[key] !== fields[key])) throw new Error("Reload the legal details before trying again.");
+      router.push("/admin/onboarding/identity-verification");
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "The legal service result could not be confirmed.";
+      setStatus((contactsConfirmed ? "Business contacts were confirmed by the profile service. " : "") + (saveAccepted ? "The legal save was accepted, but persistence could not be confirmed. " : "Your local draft is saved. ") + detail);
+    } finally {
+      submissionLock.current = false;
+    }
   }
 
   const businessFields = <>
@@ -158,7 +221,7 @@ export function BusinessInformation() {
     </aside>
     <main className={styles.main}>
       <SellerApiAvailabilityNotice />
-      <p role="note">This business and KTBS form is a browser draft. The seven supported seller account fields can be loaded and saved under <Link href="/admin/store-profile">Seller account profile</Link>. MERSİS, KTBS and FIN have different meanings and are not mapped to each other.</p>
+      <p role="note">Legal fields use the seller service. KTBS, branches and unsupported fields remain local drafts. The seven seller account fields can be loaded and saved under <Link href="/admin/store-profile">Seller account profile</Link>. MERSİS, KTBS and FIN have different meanings and are not mapped to each other.</p>
       <div className={styles.breadcrumb}><Link href="/admin/register">← Seller Onboarding</Link><ChevronRightIcon /><span>Business Information</span></div>
       <section className={styles.hero}>
         <div className={styles.heroArt}><Image src={rings} alt="" fill preload unoptimized sizes="(max-width: 1023px) 1px, 500px" /></div>

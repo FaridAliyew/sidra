@@ -1,6 +1,8 @@
 "use client";
 
 import Image from "next/image";
+import { useSellerProfile } from "./SellerSessionBoundary";
+import { saveReviewServerDraft } from "@/lib/seller-workspace/product-review-sync";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ArrowRightIcon, CheckIcon, CloseIcon, HelpCircleIcon } from "@/components/Icons";
@@ -41,6 +43,8 @@ function Facts({ values }: { values: [string, string][] }) {
 }
 
 export function ProductReviewSubmit() {
+  const actor = useSellerProfile();
+  const saving = useRef(false);
   const raw = useSyncExternalStore(subscribe, snapshot, () => "");
   const initial = useMemo(() => {
     let saved = { basic: "", details: "", detailsProof: "", inventory: "", pricing: "", review: "", shipping: "", business: "" };
@@ -85,7 +89,7 @@ export function ProductReviewSubmit() {
 
   function updateChoice(values: Partial<PublishChoice>) { setEdits({ ...choice, ...values, productId: basic.id }); setFeedback(""); }
   function openInfo(title: string, text: string) { setInfo({ title, text }); dialog.current?.showModal(); }
-  function saveDraft() {
+  function saveLocalDraft() {
     if (!basic.id) { setFeedback("Save Basic Info first, then return to review your product."); return false; }
     try {
       sessionStorage.setItem(productReviewKey(basic.id), JSON.stringify(choice));
@@ -94,12 +98,35 @@ export function ProductReviewSubmit() {
       return true;
     } catch { setFeedback("The review draft could not be saved. Allow browser storage and try again."); return false; }
   }
-  function submit() {
-    if (choice.mode === "draft") { saveDraft(); return; }
+  async function syncServerDraft() {
+    if (!actor?.id) throw new Error("The seller session could not be verified. Your local review draft is saved.");
+    const result = await saveReviewServerDraft(actor.id, basic, pricing.price, details, inventory);
+    const message = "Server listing #" + result.listingId + ": saved " + result.confirmed.join(", ") + ". "
+      + (result.gaps.length ? "Some fields remain local: " + result.gaps.join(" ") + " " : "")
+      + "Media, certificates, other unmapped basic fields, discounts and shipping settings are not confirmed by this save. The product has not been submitted or published.";
+    setFeedback(message);
+    return message;
+  }
+  async function saveDraft() {
+    if (saving.current || !saveLocalDraft()) return;
+    saving.current = true;
+    try { await syncServerDraft(); }
+    catch (error) { setFeedback("Review draft saved locally. Server saving was not fully confirmed. " + (error instanceof Error ? error.message : "Check the server record before retrying.")); }
+    finally { saving.current = false; }
+  }
+  async function submit() {
+    if (saving.current) return;
+    if (choice.mode === "draft") { await saveDraft(); return; }
     if (!validation.ready) { setFeedback(basic.status === "archived" ? "Change this product from Archived to Draft in Basic Info before submitting." : "Complete the missing required information shown above before submitting."); return; }
     const errors = publishChoiceIssues(choice);
     if (errors.length) { setFeedback(errors.join(" ")); return; }
-    if (saveDraft()) openInfo("Publish Preferences Saved", "Publishing and scheduling are not connected to a server yet. Your preferences have been saved as a draft; the product has not been submitted, published or scheduled.");
+    if (!saveLocalDraft()) return;
+    saving.current = true;
+    try {
+      const message = await syncServerDraft();
+      openInfo("Server Draft Saved", message + " Public media upload and the remaining field mappings must be completed before this reviewed product can be submitted. Scheduling has no documented request in the reviewed contract.");
+    } catch (error) { setFeedback("Review draft saved locally. Submission did not run. " + (error instanceof Error ? error.message : "Server saving was not confirmed.")); }
+    finally { saving.current = false; }
   }
   function reviewCard(index: number, description: string, children: ReactNode) {
     const section = validation.sections[index];

@@ -2,26 +2,15 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ArrowRightIcon, ChevronRightIcon, CloseIcon } from "@/components/Icons";
 import rings from "@/app/images/brands/hero.png";
 import { SellerOnboardingFrame } from "./SellerOnboardingFrame";
-import { APPLICATION_PREVIEW_KEY, applicationDate, readApplicationPreview, sampleApplication, verificationLabel, verificationSections, type ApplicationStatusData, type TimelineEvent, type VerificationId } from "./application-status-model";
+import { applicationDate, verificationLabel, verificationSections, type ApplicationStatusData, type TimelineEvent, type VerificationId } from "./application-status-model";
 import common from "./IdentityVerification.module.css";
 import styles from "./SellerApplicationStatus.module.css";
-
-function subscribeApplication(callback: () => void) {
-  window.addEventListener("storage", callback);
-  window.addEventListener("focus", callback);
-  return () => {
-    window.removeEventListener("storage", callback);
-    window.removeEventListener("focus", callback);
-  };
-}
-
-function readSnapshot() {
-  try { return sessionStorage.getItem(APPLICATION_PREVIEW_KEY) || ""; } catch { return ""; }
-}
+import { useAdminApiResource } from "./admin-api-data";
+import { buildServerApplicationView, type ApplicationProgressData, type ApplicationLegalData, type ApplicationProfileData, type ApplicationStoreData } from "./application-status-api";
 
 function StatusIcon({ kind }: { kind: VerificationId | "clock" | "calendar" | "eye" | "support" | "info" }) {
   const paths = {
@@ -49,27 +38,29 @@ function ApplicationFacts({ application, full = false }: { application: Applicat
     ["Legal Business Name", application.legalName], ["Seller ID", application.sellerId || "Not assigned"],
     ["Commercial Activity", application.activity], ["Tax Number (VKN)", application.taxNumber],
     ["Registered Address", application.address], ["Business Type", application.businessType],
-    ...(full ? [["Store Name", application.storeName], ["MERSİS Number", application.mersis], ["Business Email", application.email], ["Business Phone", application.phone], ["Branch / Store", application.branches], ["Application ID", application.applicationId || "Not assigned"], ["Submitted On", applicationDate(application.submittedAt)]] : []),
+    ...(full ? [["Store Name", application.storeName], ["MERSİS Number", application.mersis], ["Business Email", application.email], ["Business Phone", application.phone], ["Branch / Store", application.branches], ["Application ID", application.applicationId || "Not assigned"], ["Submitted On", application.submittedAt ? applicationDate(application.submittedAt) : "Unavailable"]] : []),
   ];
   return <dl className={styles.facts}>{facts.map(([title, value]) => <div key={title}><dt>{title}</dt><dd>{value || <span>Not provided</span>}</dd></div>)}</dl>;
 }
 
 export function SellerApplicationStatus() {
-  const raw = useSyncExternalStore(subscribeApplication, readSnapshot, () => "");
-  const application = useMemo(() => readApplicationPreview(raw) || sampleApplication(), [raw]);
+  const progress = useAdminApiResource<ApplicationProgressData>("onboarding");
+  const legal = useAdminApiResource<ApplicationLegalData>("legal");
+  const profile = useAdminApiResource<ApplicationProfileData>("profile");
+  const store = useAdminApiResource<ApplicationStoreData>("store");
+  const view = useMemo(() => buildServerApplicationView({ progress: progress.data, legal: legal.data,
+    profile: profile.data, store: store.data, loading: progress.loading, error: progress.error }),
+    [progress.data, legal.data, profile.data, store.data, progress.loading, progress.error]);
+  const application = view.application;
+  const detailError = legal.error || profile.error || store.error;
+  const statusBody = view.body + (detailError ? " Some application details could not be loaded. " + detailError : "");
   const [info, setInfo] = useState({ title: "", text: "" });
   const infoDialog = useRef<HTMLDialogElement>(null);
   const informationDialog = useRef<HTMLDialogElement>(null);
   const timelineDialog = useRef<HTMLDialogElement>(null);
-  const underReview = application.status === "under-review";
+  const underReview = application.status === "SUBMITTED";
   const viewLabel = underReview ? "View Submitted Information" : "View Application Information";
-  const stages = [
-    { title: "Submitted", description: underReview ? applicationDate(application.submittedAt) : "Awaiting submission" },
-    { title: "Under Review", description: underReview ? "In progress" : "Not started" },
-    { title: "Action Required", description: "If needed" },
-    { title: "Approved", description: "Activate store" },
-    { title: "Rejected", description: "If not approved" },
-  ];
+  const stages = view.stages;
 
   function openInfo(title: string, text: string) {
     setInfo({ title, text });
@@ -82,20 +73,20 @@ export function SellerApplicationStatus() {
     <div className={styles.title}><h1>Seller Application Status</h1>{application.kind === "sample" && <span className={styles.sampleBadge}>Sample application</span>}</div>
     <p>Track the progress of your seller application and complete any remaining requirements.</p>
     <p className={styles.signature}>Build<br />Your Jewellery<br />Business<br />with Sidra</p>
-    <ol className={styles.stages} aria-label="Application status stages">{stages.map((stage, index) => <li key={stage.title} data-current={underReview && index === 1} aria-current={underReview && index === 1 ? "step" : undefined}><span>{index + 1}</span><strong>{stage.title}</strong><small>{stage.description}</small></li>)}</ol>
+    <ol className={styles.stages} aria-label="Application status stages">{stages.map((stage, index) => <li key={stage.title} data-current={view.stage === index} aria-current={view.stage === index ? "step" : undefined}><span>{index + 1}</span><strong>{stage.title}</strong><small>{stage.description}</small></li>)}</ol>
   </div>;
 
   return <SellerOnboardingFrame current={7} completed={[]} businessName={application.storeName || application.legalName || "Your Business"} review headerContent={header}>
     <div className={styles.content}>
       <section className={styles.overview} aria-labelledby="application-state-title">
-        <button type="button" className={styles.overviewMore} aria-label="View application information" onClick={() => informationDialog.current?.showModal()}><ChevronRightIcon /></button><div className={styles.overviewTop}><span className={styles.stateIcon}><StatusIcon kind="clock" /></span><div className={styles.overviewCopy}><h2 id="application-state-title">{underReview ? "Application Under Review" : "Application Ready to Submit"}</h2><p>{underReview ? "Your application has been submitted and is currently under review by our team. We will notify you once the review is completed or if any additional information is required." : "Your application details have been prepared. Submission is not connected yet, so your application and documents have not been sent for review."}</p></div><dl className={styles.applicationMeta}><div><dt>Submitted on</dt><dd>{applicationDate(application.submittedAt, true)}</dd></div><div><dt>Application ID</dt><dd>{application.applicationId || "Not assigned"}</dd></div></dl></div>
-        <div className={styles.overviewNotes}><div className={styles.nextNote}><StatusIcon kind="clock" /><div><h3>What happens next?</h3><p>{underReview ? "We are verifying your business information, documents and compliance details. The review time may vary depending on your business type and required approvals (e.g. KTBS). We will notify you by email once the review is completed." : "Your draft remains available in this browser session. Return to Review & Submit to check your details. Verification starts after a successful application submission."}</p>{!underReview && <Link href="/admin/onboarding/review-submit">Return to Review &amp; Submit<ArrowRightIcon /></Link>}</div></div><div className={styles.estimate}><StatusIcon kind="calendar" /><div><h3>Estimated Review Time</h3><p>{underReview ? "Typically a few business days. For KTBS-required businesses (e.g. gold retail), the review may take longer as it is processed through the official system." : "A review estimate will be available once your application has been submitted."}</p></div></div></div>
+        <button type="button" className={styles.overviewMore} aria-label="View application information" onClick={() => informationDialog.current?.showModal()}><ChevronRightIcon /></button><div className={styles.overviewTop}><span className={styles.stateIcon}><StatusIcon kind="clock" /></span><div className={styles.overviewCopy}><h2 id="application-state-title">{view.heading}</h2><p>{statusBody}</p></div><dl className={styles.applicationMeta}><div><dt>Submitted on</dt><dd>{view.submittedDate}</dd></div><div><dt>Application ID</dt><dd>{application.applicationId || "Not assigned"}</dd></div></dl></div>
+        <div className={styles.overviewNotes}><div className={styles.nextNote}><StatusIcon kind="clock" /><div><h3>What happens next?</h3><p>{view.next}</p>{!underReview && <Link href="/admin/onboarding/review-submit">Return to Review &amp; Submit<ArrowRightIcon /></Link>}</div></div><div className={styles.estimate}><StatusIcon kind="calendar" /><div><h3>Estimated Review Time</h3><p>{view.estimate}</p></div></div></div>
       </section>
       <div className={styles.detailsGrid}>
         <section className={styles.details} aria-labelledby="application-details-title"><h2 id="application-details-title">Application Details</h2><ApplicationFacts application={application} /><button type="button" className={styles.viewInformation} onClick={() => informationDialog.current?.showModal()}><StatusIcon kind="eye" />{viewLabel}</button></section>
         <section className={styles.verification} aria-labelledby="verification-status-title"><h2 id="verification-status-title">Verification Status</h2><nav aria-label="Verification sections">{verificationSections.map((section) => <Link key={section.id} href={section.href}><StatusIcon kind={section.id} /><span><span className={styles.fullTitle}>{section.title}</span><span className={styles.mobileTitle}>{section.mobileTitle}</span></span><span className={styles.badge} data-status={application.verification[section.id]}>{verificationLabel(application.verification[section.id])}</span><ChevronRightIcon /></Link>)}</nav></section>
       </div>
-      <section className={styles.history} aria-labelledby="timeline-history-title"><div className={styles.historyMain}><header><h2 id="timeline-history-title">Timeline &amp; History</h2><button type="button" onClick={() => timelineDialog.current?.showModal()}>View All<ChevronRightIcon /></button></header><Timeline events={application.timeline} /></div><aside className={styles.ktbsNote}><StatusIcon kind="info" /><div><h3>About KTBS (for Gold Retail)</h3><p>{application.ktbsRequired ? "For gold retail businesses in Türkiye, the application is processed through the official KTBS system and reviewed by the relevant Provincial Directorate of Trade." : "KTBS requirements depend on the commercial activity selected in your business details."}</p><p>Sidra does not issue the KTBS certificate. We check the verification status and proceed after approval.</p><button type="button" onClick={() => openInfo("KTBS Verification", "Your commercial activity and each branch are recorded in Business Information. KTBS verification requires the relevant authority. This screen does not issue a certificate or approve your business.")}>Learn more<ArrowRightIcon /></button></div></aside></section>
+      <section className={styles.history} aria-labelledby="timeline-history-title"><div className={styles.historyMain}><header><h2 id="timeline-history-title">Timeline &amp; History</h2><button type="button" onClick={() => timelineDialog.current?.showModal()}>View All<ChevronRightIcon /></button></header><Timeline events={application.timeline} /></div><aside className={styles.ktbsNote}><StatusIcon kind="info" /><div><h3>About KTBS (for Gold Retail)</h3><p>{application.ktbsRequired === null ? "The service has not provided a KTBS requirement for this application." : application.ktbsRequired ? "For gold retail businesses in Türkiye, the application is processed through the official KTBS system and reviewed by the relevant Provincial Directorate of Trade." : "KTBS requirements depend on the commercial activity selected in your business details."}</p><p>Sidra does not issue the KTBS certificate. We check the verification status and proceed after approval.</p><button type="button" onClick={() => openInfo("KTBS Verification", "Your commercial activity and each branch are recorded in Business Information. KTBS verification requires the relevant authority. This screen does not issue a certificate or approve your business.")}>Learn more<ArrowRightIcon /></button></div></aside></section>
       <footer className={styles.actions}><button type="button" className={common.outlineButton} onClick={() => openInfo("Contact Support", "Seller support is not connected yet. Keep your application ID when contacting Sidra about your application. You can review your saved information or return to the onboarding sections from this page.")}><StatusIcon kind="support" />Contact Support</button><div><Link href="/admin/dashboard" className={common.outlineButton}>Return to Dashboard</Link><button type="button" className={common.continueButton} onClick={() => informationDialog.current?.showModal()}>{viewLabel}<ArrowRightIcon /></button></div></footer>
     </div>
     <dialog ref={informationDialog} className={`${common.dialog} ${styles.informationDialog}`} aria-labelledby="application-information-title"><header className={styles.dialogHeader}><h2 id="application-information-title">{underReview ? "Submitted Information" : "Application Information"}</h2><button type="button" aria-label="Close application information" onClick={() => informationDialog.current?.close()}><CloseIcon /></button></header>{application.kind === "sample" && <p>This is the sample application shown in the design.</p>}<ApplicationFacts application={application} full /><button type="button" className={common.continueButton} onClick={() => informationDialog.current?.close()}>Close</button></dialog>

@@ -32,7 +32,7 @@ export async function PUT(request: Request, context: Context): Promise<Response>
     if (owned instanceof Response) return owned
     const upload = await readProductUpload(request, 'PUT')
     if (upload instanceof Response) return upload
-    const updated = await apiRequest({ service: 'seller', method: 'PUT', path: '/api/v1/product', query: { id: state.id }, body: upload.form, bearerToken: state.token, timeoutMs: 30_000 })
+    const updated = await apiRequest({ service: 'seller', method: 'PUT', path: `/api/v1/product/${state.id}`, body: upload.form, bearerToken: state.token, timeoutMs: 30_000 })
     if (!updated || typeof updated !== 'object' || (updated as Record<string, unknown>).productId !== state.id || (updated as Record<string, unknown>).sellerId !== state.sellerId) {
       return productError(502, 'Product update could not be verified.')
     }

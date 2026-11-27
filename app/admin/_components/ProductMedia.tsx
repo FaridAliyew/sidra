@@ -1,6 +1,8 @@
 "use client";
 
 import Image from "next/image";
+import { useSellerProfile } from "./SellerSessionBoundary";
+import { readLinkedMedia } from "@/lib/seller-workspace/product-draft-link";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -62,6 +64,7 @@ function UploadIcon() {
 
 export function ProductMedia() {
   const router = useRouter();
+  const actor = useSellerProfile();
   const raw = useSyncExternalStore(subscribe, snapshot, () => "");
   const initial = useMemo(() => {
     let saved = { basic: "", details: "", ready: "" };
@@ -123,6 +126,15 @@ export function ProductMedia() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [state.dirty]);
 
+  useEffect(() => {
+    if (!actor?.id || !basic.id) return;
+    const controller = new AbortController();
+    readLinkedMedia(actor.id, basic.id, controller.signal).then(result => {
+      if (!controller.signal.aborted && result) setFeedback(result.records.length + " canonical media references returned. Local image/video/3D files are not confirmed uploads; no public binary upload mapping is documented." + (result.gap ? " " + result.gap : ""));
+    }).catch(error => { if (!controller.signal.aborted) setFeedback(error instanceof Error ? error.message : "Canonical media references could not be read. Local files are unchanged."); });
+    return () => controller.abort();
+  }, [actor?.id, basic.id]);
+
   function openInfo(title: string, text: string) { setInfo({ title, text }); dialog.current?.showModal(); }
   function changeItems(change: (previous: MediaItem[]) => MediaItem[]) {
     setState((previous) => previous.owner === basic.id ? { ...previous, items: change(previous.items), dirty: true } : previous);
@@ -167,15 +179,23 @@ export function ProductMedia() {
     if (!basic.id) { setFeedback("Save Basic Info before saving media."); return; }
     if (busy || saving || !loaded) return;
     if (continueAfter && (!basicReady || !initial.detailsReady)) { setFeedback("Complete the preceding product information steps before continuing."); return; }
-    if (continueAfter && !readiness.ready) { setFeedback("Add at least four product images and assign Front View, Side View and Macro / Close-up to the matching images."); return; }
+    if (continueAfter && !readiness.ready) { setFeedback("Before continuing, complete: " + readiness.missing.join("; ") + ". Assign image views using the menus under the gallery images. Video and 3D models are optional."); return; }
     setSaving(true);
     const version = generation.current;
     try {
       await saveProductMedia(basic.id, items.map((item) => { const { id, kind, name, type, size, width, height, duration, view, alt, blob } = item; return { id, kind, name, type, size, width, height, duration, view, alt, blob }; }));
       if (version !== generation.current) return;
       setState((previous) => ({ ...previous, dirty: false }));
-      setFeedback("Media draft saved in this browser. Your product remains unpublished.");
-      if (continueAfter) router.push(destination);
+      setFeedback("Media draft saved in this browser. Your product remains unpublished. Public binary image/video upload and 3D media mapping are not documented; files, ordering, image views and alt text remain local.");
+      // Local media readiness permits the next draft step; an optional metadata read must not delay navigation.
+      if (continueAfter) { router.push(destination); return; }
+      if (actor?.id) {
+        try {
+          const result = await readLinkedMedia(actor.id, basic.id);
+          if (version !== generation.current) return;
+          if (result) setFeedback("Media draft saved locally. " + result.records.length + " canonical media references were read, but no selected local binary was uploaded or matched to those references. Public image/video upload, 3D, metadata updates and deletion need backend contracts." + (result.gap ? " " + result.gap : ""));
+        } catch(error) { if (version === generation.current) setFeedback("Media draft saved locally. Canonical media read was not confirmed. " + (error instanceof Error ? error.message : "Your local files remain available.")); }
+      }
     } catch { if (version === generation.current) setFeedback("Media could not be saved. The browser may be out of storage space. Remove large files and try again."); }
     finally { if (version === generation.current) setSaving(false); }
   }

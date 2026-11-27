@@ -1,6 +1,8 @@
 "use client";
 
 import Image from "next/image";
+import { useSellerProfile } from "./SellerSessionBoundary";
+import { readLinkedListing, saveLinkedJewellery, type LinkedListing } from "@/lib/seller-workspace/product-draft-link";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
@@ -39,18 +41,35 @@ function snapshot() {
   } catch { return ""; }
 }
 
+function linkedJewelleryData(base: ProductJewelleryData, listing: LinkedListing | null): ProductJewelleryData {
+  const attributes = listing?.jewelleryAttributes;
+  if (!attributes) return base;
+  // GOLD has no color information; never infer Yellow/White/Rose from that enum.
+  const exactMetals: Record<string, string> = { SILVER: 'Silver', PLATINUM: 'Platinum', PALLADIUM: 'Palladium', OTHER: 'Other' };
+  const metal = exactMetals[attributes.metal] || base.metal;
+  return {...base, metal,
+    purity: attributes.karat && purities[metal].includes(attributes.karat) ? attributes.karat : base.purity,
+    weight: Number.isFinite(attributes.weightGrams) && attributes.weightGrams > 0 ? String(attributes.weightGrams) : base.weight,
+    gemstone: attributes.gemstone && gemstones.includes(attributes.gemstone) ? attributes.gemstone : base.gemstone,
+    hallmark: hallmarks.includes(attributes.hallmark) ? attributes.hallmark : base.hallmark};
+}
+
 export function ProductJewelleryDetails() {
   const router = useRouter();
+  const actor = useSellerProfile();
+  const [linked, setLinked] = useState<{actorId:number;draftId:string;listing:LinkedListing}|null>(null);
+  const saving = useRef(false);
   const raw = useSyncExternalStore(subscribe, snapshot, () => "");
   const initial = useMemo(() => {
     let saved = { basic: "", details: "" };
     try { if (raw) saved = JSON.parse(raw); } catch { /* Use empty product specifications. */ }
     const basic = parseProductBasic(saved.basic);
-    return { basic, details: parseJewelleryDraft(saved.details, basic.id) };
+    return { basic, details: parseJewelleryDraft(saved.details, basic.id), hasLocalDetails: Boolean(saved.details) };
   }, [raw]);
   const basic = initial.basic;
   const [edits, setEdits] = useState<ProductJewelleryData | null>(null);
-  const data = edits?.productId === basic.id ? edits : initial.details;
+  const remote = linked?.actorId === actor?.id && linked?.draftId === basic.id ? linked.listing : null;
+  const data = edits?.productId === basic.id ? edits : initial.hasLocalDetails ? initial.details : linkedJewelleryData(initial.details, remote);
   const [certificate, setCertificate] = useState<CertificateFile | null>(null);
   const activeCertificate = certificate?.owner === basic.id ? certificate : null;
   const [fileError, setFileError] = useState("");
@@ -74,6 +93,15 @@ export function ProductJewelleryDetails() {
     return () => { selectedURLs.forEach((url) => URL.revokeObjectURL(url)); selectedURLs.clear(); };
   }, []);
 
+  useEffect(() => {
+    if (!actor?.id || !basic.id) return;
+    const controller = new AbortController();
+    readLinkedListing(actor.id, basic.id, controller.signal).then((listing) => {
+      if (!controller.signal.aborted && listing) setLinked({actorId:actor.id!,draftId:basic.id,listing});
+    }).catch((error) => { if (!controller.signal.aborted) setFeedback(error instanceof Error ? error.message : "The server listing could not be read. Your local details are unchanged."); });
+    return () => controller.abort();
+  }, [actor?.id, basic.id]);
+
   function update<K extends keyof ProductJewelleryData>(key: K, value: ProductJewelleryData[K]) { setEdits({ ...data, productId: basic.id, [key]: value }); setFeedback(""); }
   function openInfo(title: string, text: string) { setInfo({ title, text }); dialog.current?.showModal(); }
   function chooseCertificate(file?: File) {
@@ -91,7 +119,8 @@ export function ProductJewelleryDetails() {
     try { if (basic.id) sessionStorage.removeItem(jewelleryReadyKey(basic.id)); } catch { /* The current form still checks the selected file. */ }
   }
 
-  function saveDraft(complete = false): ProductJewelleryData | null {
+  async function saveDraft(complete = false): Promise<ProductJewelleryData | null> {
+    if (saving.current) { setFeedback("A save is already in progress. Your local details are retained."); return null; }
     if (!basic.id) { setFeedback("Save your Basic Info first, then return to enter product details."); return null; }
     if (complete && !basicReady) { setFeedback("Complete the required Basic Info fields before continuing."); return null; }
     if (complete) { const issues = jewelleryIssues(data, basic, Boolean(activeCertificate)); if (issues.length) { setFeedback(issues.join(" ")); return null; } }
@@ -101,12 +130,25 @@ export function ProductJewelleryDetails() {
       if (!complete) sessionStorage.removeItem(jewelleryReadyKey(basic.id));
       window.dispatchEvent(new Event("sidra-product-jewellery-updated"));
       setFeedback(`Product details saved in this browser session.${saved.certificate ? " The certificate file stays on this page; select it again after reloading or leaving." : ""}`);
-      return saved;
+      if (!jewellery) return saved;
+      saving.current = true;
+      try {
+        if (!actor?.id) throw new Error("The seller session could not be verified. Your local details are saved.");
+        const listing = await saveLinkedJewellery(actor.id, basic.id, saved);
+        if (listing) {
+          setLinked({actorId:actor.id,draftId:basic.id,listing});
+          setFeedback("Product details saved in this browser session. Supported jewellery attributes saved to the server. Stone/custom fields and certificate selection remain local; no certificate was uploaded.");
+        } else setFeedback("Product details saved in this browser session. Server saving is deferred until Pricing creates a linked listing; no certificate was uploaded.");
+        return saved;
+      } catch (error) {
+        setFeedback("Product details saved in this browser session. Server save was not confirmed. " + (error instanceof Error ? error.message : "Refresh and check before retrying."));
+        return null;
+      } finally { saving.current = false; }
     } catch { setFeedback("Your details could not be saved. Please allow browser storage and try again."); return null; }
   }
 
-  function continueToMedia(event?: FormEvent<HTMLFormElement>, destination = "/admin/products/new/media") {
-    event?.preventDefault(); const saved = saveDraft(true); if (!saved) return;
+  async function continueToMedia(event?: FormEvent<HTMLFormElement>, destination = "/admin/products/new/media") {
+    event?.preventDefault(); const saved = await saveDraft(true); if (!saved) return;
     try { sessionStorage.setItem(jewelleryReadyKey(basic.id), JSON.stringify(saved)); } catch { setFeedback("Your progress could not be saved. Please allow browser storage and try again."); return; }
     router.push(destination);
   }

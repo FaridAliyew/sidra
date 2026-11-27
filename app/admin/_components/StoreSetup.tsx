@@ -17,8 +17,11 @@ import { parseStoreDraft, safeWebURL, SHIPPING_READY_KEY, STORE_DRAFT_KEY, store
 import common from "./IdentityVerification.module.css";
 import styles from "./StoreSetup.module.css";
 import { STORE_READY_KEY } from "./review-submit-model";
+import { useAdminApiResource } from "./admin-api-data";
+import { workspaceRequest } from "@/lib/seller-workspace/client";
 
 type StoreAsset = { file: File; url: string; width: number; height: number };
+type ServerStore = { slug?: string; logoUrl?: string; bannerUrl?: string; story?: string };
 const socialPlatforms = [
   { id: "instagram", title: "Instagram", icon: <InstagramIcon />, placeholder: "https://instagram.com/yourbrand" },
   { id: "facebook", title: "Facebook", icon: <FacebookIcon />, placeholder: "https://facebook.com/yourbrand" },
@@ -77,6 +80,9 @@ function readSnapshot() {
 
 export function StoreSetup() {
   const router = useRouter();
+  const storeResource = useAdminApiResource<ServerStore>("store");
+  const submissionLock = useRef(false);
+  const [edits, setEdits] = useState<{ value: StoreData; editorKey: string } | null>(null);
   const snapshot = useSyncExternalStore(subscribeDraft, readSnapshot, () => "");
   const initial = useMemo(() => {
     let saved = { store: "", business: "", identityReady: false, payoutReady: false, documentsReady: false, shippingReady: false };
@@ -84,15 +90,18 @@ export function StoreSetup() {
     const business = parseBusinessDraft(saved.business);
     const store = parseStoreDraft(saved.store);
     if (!saved.store) { store.name = business.tradeName || business.legalName; store.email = business.email; store.phone = business.phone; store.phoneCountry = business.country; }
-    return { store, business, editorKey: saved.store, identityReady: saved.identityReady, payoutReady: saved.payoutReady, documentsReady: saved.documentsReady, shippingReady: saved.shippingReady };
-  }, [snapshot]);
-  const [edits, setEdits] = useState<StoreData | null>(null);
-  const data = edits ?? initial.store;
+    const serverStory = !saved.store && !edits && typeof storeResource.data?.story === "string" ? storeResource.data.story : null;
+    if (serverStory !== null) store.story = [{ type: "paragraph", spans: [{ text: serverStory }] }];
+    const editorKey = edits?.editorKey ?? (serverStory !== null ? JSON.stringify(["server-story", serverStory]) : saved.store);
+    return { store, business, editorKey, identityReady: saved.identityReady, payoutReady: saved.payoutReady, documentsReady: saved.documentsReady, shippingReady: saved.shippingReady };
+  }, [snapshot, storeResource.data, edits]);
+  const data = edits?.value ?? initial.store;
   const [logo, setLogo] = useState<StoreAsset | null>(null);
   const [banner, setBanner] = useState<StoreAsset | null>(null);
   const [assetErrors, setAssetErrors] = useState({ logo: "", banner: "" });
   const [reading, setReading] = useState({ logo: false, banner: false });
-  const [feedback, setFeedback] = useState("");
+  const [message, setFeedback] = useState("");
+  const feedback = message || storeResource.error;
   const [info, setInfo] = useState({ title: "", text: "" });
   const [picker, setPicker] = useState<"products" | "collections">("products");
   const [pickerValues, setPickerValues] = useState<string[]>([]);
@@ -132,7 +141,7 @@ export function StoreSetup() {
     return () => { mounted.current = false; assets.forEach((url) => URL.revokeObjectURL(url)); assets.clear(); };
   }, []);
 
-  function update<K extends keyof StoreData>(field: K, value: StoreData[K]) { setEdits({ ...data, [field]: value }); setFeedback(""); }
+  function update<K extends keyof StoreData>(field: K, value: StoreData[K]) { setEdits({ value: { ...data, [field]: value }, editorKey: initial.editorKey }); setFeedback(""); }
   function openInfo(title: string, text: string) { setInfo({ title, text }); dialog.current?.showModal(); }
 
   async function chooseImage(kind: "logo" | "banner", file?: File) {
@@ -180,14 +189,41 @@ export function StoreSetup() {
     } catch { setFeedback("Your draft could not be saved. Please allow browser storage and try again."); return false; }
   }
 
-  function continueToReview(event: FormEvent<HTMLFormElement>) {
+  async function continueToReview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submissionLock.current) return;
     if (issues.length) { setFeedback(issues.join(" ")); return; }
-    if (saveDraft()) {
+    if (!saveDraft()) return;
+    const current = storeResource.data;
+    if (!current || typeof current.slug !== "string" || !current.slug.trim()) {
+      setFeedback("Your local draft is saved. " + (storeResource.error || "The service has not provided the existing store slug required to save the story."));
+      return;
+    }
+    submissionLock.current = true;
+    let saveAccepted = false;
+    try {
+      const payload = {
+        slug: current.slug, story: storyText(data.story),
+        ...(typeof current.logoUrl === "string" ? { logoUrl: current.logoUrl } : {}),
+        ...(typeof current.bannerUrl === "string" ? { bannerUrl: current.bannerUrl } : {}),
+      };
+      await workspaceRequest("saveStore", {}, payload);
+      saveAccepted = true;
+      const confirmed = await workspaceRequest<ServerStore>("store");
+      if (confirmed.slug !== payload.slug || confirmed.story !== payload.story ||
+        (payload.logoUrl !== undefined && confirmed.logoUrl !== payload.logoUrl) ||
+        (payload.bannerUrl !== undefined && confirmed.bannerUrl !== payload.bannerUrl)) {
+        throw new Error("Reload the store details before trying again.");
+      }
       try {
         sessionStorage.setItem(STORE_READY_KEY, JSON.stringify(data));
         router.push("/admin/onboarding/review-submit");
       } catch { setFeedback("The review page could not be opened. Please allow browser storage and try again."); }
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "The store service result could not be confirmed.";
+      setFeedback((saveAccepted ? "The store save was accepted, but persistence could not be confirmed. " : "Your local draft is saved. ") + detail);
+    } finally {
+      submissionLock.current = false;
     }
   }
 

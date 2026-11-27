@@ -48,13 +48,14 @@ export function SellerApiProfilePanel() {
       setProfileId(typeof data.profile.id === 'number' ? data.profile.id : null)
       setSource(data.source)
       setStatus('Seller profile saved and reloaded from the service.')
+      window.dispatchEvent(new Event('sidra-seller-profile-updated'))
     } catch { setStatus('Save result could not be confirmed. Check the profile before trying again.') }
     finally { setBusy(false) }
   }
 
   return <section className={styles.panel} aria-labelledby="seller-api-profile-title">
     <h2 id="seller-api-profile-title">Seller account profile</h2>
-    <p>These seven fields are supported by the seller API. The store story, images, policies, KTBS and verification sections below are browser drafts.</p>
+    <p>These seven fields use the seller API. Supported store profile and story fields use their own services; images, policies, KTBS and unsupported settings remain local drafts unless confirmed by the service.</p>
     <p role="status">{status}</p>
     {profileId !== null && <p>Seller ID: {profileId} · Source: {source === 'directory' ? 'seller directory' : 'account profile'}</p>}
     <form onSubmit={save} className={styles.form}>{fields.map((field) => <label key={field}>{labels[field]}<input required value={values[field]} onChange={(event) => setValues((current) => ({ ...current, [field]: event.target.value }))} /></label>)}

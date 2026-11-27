@@ -1,6 +1,8 @@
 "use client";
 
 import Image from "next/image";
+import { useSellerProfile } from "./SellerSessionBoundary";
+import { readLinkedCompliance, saveLinkedCompliance, type LinkedCompliance } from "@/lib/seller-workspace/product-draft-link";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -55,8 +57,28 @@ function Panel({ id, title, subtitle, ready, optional, open, onToggle, children 
   return <details className={styles.panel} id={`compliance-${id}`} open={open}><summary onClick={(event) => { event.preventDefault(); onToggle(); }}><span><h2>{title}</h2><small>{subtitle}</small></span><span className={styles.panelStatus}><span className={styles.badge} data-ready={ready}>{optional ? "Not applicable" : ready ? "Complete" : "Missing"}</span><ChevronDownIcon /></span></summary><div className={styles.panelBody}>{children}</div></details>;
 }
 
+function linkedComplianceData(base: ProductCompliance, profile: LinkedCompliance | null): ProductCompliance {
+  if (!profile) return base;
+  const role = profile.manufacturer?.name ? 'manufacturer' : profile.importer?.name ? 'importer' : profile.responsibleOperator?.name ? 'other' : base.role;
+  const operator = role === 'manufacturer' ? profile.manufacturer : role === 'importer' ? profile.importer : profile.responsibleOperator;
+  const marks = profile.conformityMarks?.split(', ').filter(Boolean);
+  return {...base,role,
+    legalName: typeof operator?.name === 'string' ? operator.name : base.legalName,
+    address: typeof operator?.address === 'string' ? operator.address : base.address,
+    email: typeof operator?.contact === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(operator.contact) ? operator.contact : base.email,
+    productCode: typeof profile.traceabilityReference === 'string' ? profile.traceabilityReference : base.productCode,
+    safety: typeof profile.warnings === 'string' ? profile.warnings : base.safety,
+    markings: marks && marks.every(mark=>conformityMarkings.includes(mark)) ? marks : base.markings};
+}
+
 export function ProductComplianceSafety() {
   const router = useRouter();
+  const actor = useSellerProfile();
+  const [linked, setLinked] = useState<{actorId:number;draftId:string;profile:LinkedCompliance}|null>(null);
+  const changed = useRef<{owner:string;fields:Set<string>}>({owner:"",fields:new Set()});
+  const syncInFlight = useRef(false);
+  const localVersion = useRef(0);
+  const latestSync = useRef<Promise<boolean> | null>(null);
   const raw = useSyncExternalStore(subscribe, snapshot, () => "");
   const compact = useSyncExternalStore(subscribeCompact, () => window.matchMedia("(max-width: 1023px)").matches, () => false);
   const initial = useMemo(() => {
@@ -66,11 +88,12 @@ export function ProductComplianceSafety() {
     const business = parseBusinessDraft(saved.business);
     const product = readCatalog(saved.catalog).products.find((item) => item.id === basic.id);
     const details = parseJewelleryDraft(saved.details, basic.id);
-    return { basic, business, sku: product?.sku || "", data: parseCompliance(saved.compliance, basic.id, prefillCompliance(basic, business, product?.sku)), detailsReady: Boolean(saved.ready && saved.ready === JSON.stringify(details) && !jewelleryIssues(details, basic, Boolean(details.certificate)).length) };
+    return { basic, business, hasLocalCompliance: Boolean(saved.compliance), sku: product?.sku || "", data: parseCompliance(saved.compliance, basic.id, prefillCompliance(basic, business, product?.sku)), detailsReady: Boolean(saved.ready && saved.ready === JSON.stringify(details) && !jewelleryIssues(details, basic, Boolean(details.certificate)).length) };
   }, [raw]);
   const { basic } = initial;
   const [edits, setEdits] = useState<ProductCompliance | null>(null);
-  const data = edits?.productId === basic.id ? edits : initial.data;
+  const remote = linked?.actorId === actor?.id && linked?.draftId === basic.id ? linked.profile : null;
+  const data = edits?.productId === basic.id ? edits : initial.hasLocalCompliance ? initial.data : linkedComplianceData(initial.data, remote);
   const [selected, setSelected] = useState<SelectedFile[]>([]);
   const activeFiles = selected.filter((file) => file.owner === basic.id);
   const [opened, setOpened] = useState<Partial<Record<SectionId, boolean>>>({});
@@ -94,7 +117,35 @@ export function ProductComplianceSafety() {
     return () => { current.forEach((url) => URL.revokeObjectURL(url)); current.clear(); };
   }, []);
 
-  function update<K extends keyof ProductCompliance>(key: K, value: ProductCompliance[K]) { setEdits({ ...data, [key]: value }); setFeedback(""); }
+  useEffect(() => {
+    if (!actor?.id || !basic.id) return;
+    const controller = new AbortController();
+    readLinkedCompliance(actor.id, basic.id, controller.signal).then((profile) => {
+      if (!controller.signal.aborted && profile) setLinked({actorId:actor.id!,draftId:basic.id,profile});
+    }).catch((error) => { if (!controller.signal.aborted) setFeedback(error instanceof Error ? error.message : "The server compliance context could not be read. Your local draft is unchanged."); });
+    return () => controller.abort();
+  }, [actor?.id, basic.id]);
+
+  async function syncSavedCompliance(saved: ProductCompliance, version: number): Promise<boolean> {
+    if (syncInFlight.current) { setFeedback("Draft saved in this browser session. Another server save is in progress; the latest local changes have not been sent."); return false; }
+    syncInFlight.current = true;
+    try {
+      if (!actor?.id) throw new Error("The seller session could not be verified. Server compliance was not saved.");
+      const profile = await saveLinkedCompliance(actor.id, basic.id, {...saved,changed:changed.current.owner === `${actor.id}:${basic.id}` ? [...changed.current.fields] : []});
+      if (version === localVersion.current) {
+        if (profile) {
+          setLinked({actorId:actor.id,draftId:basic.id,profile});
+          setFeedback("Draft saved in this browser session. Supported compliance fields saved to the server using its existing market context. Other fields and document selection remain local; no evidence was uploaded or clearance requested.");
+        } else setFeedback("Draft saved in this browser session. Server compliance was not saved because Pricing has not created a linked listing. Evidence selection remains local.");
+      }
+      return true;
+    } catch (error) {
+      if (version === localVersion.current) setFeedback("Draft saved in this browser session. Server compliance save is not confirmed. " + (error instanceof Error ? error.message : "Refresh and check before retrying."));
+      return false;
+    } finally { syncInFlight.current = false; }
+  }
+
+  function update<K extends keyof ProductCompliance>(key: K, value: ProductCompliance[K]) { const owner = `${actor?.id}:${basic.id}`; if (changed.current.owner !== owner) changed.current = {owner,fields:new Set()}; changed.current.fields.add(key); setEdits({ ...data, [key]: value }); setFeedback(""); }
   function openInfo(title: string, text: string) { setInfo({ title, text }); dialog.current?.showModal(); }
   function openSection(id: SectionId) {
     setOpened((current) => ({ ...current, [id]: true }));
@@ -108,13 +159,15 @@ export function ProductComplianceSafety() {
       setEdits(saved);
       window.dispatchEvent(new Event("sidra-product-compliance-updated"));
       setFeedback(`Draft saved in this browser session.${data.evidence.length ? " Document names are saved; reselect the files after leaving or reloading this page." : ""}`);
+      localVersion.current += 1;
+      latestSync.current = syncSavedCompliance(saved, localVersion.current);
       return true;
     } catch { setFeedback("Unable to save. Please allow browser storage and try again."); return false; }
   }
-  function continueToMedia() {
+  async function continueToMedia() {
     if (!previousReady) { setFeedback("Complete and continue from Basic Info and Jewellery / Product Details first."); return; }
     if (readiness.coreIssues.length) { setFeedback(readiness.coreIssues.join(" ")); return; }
-    if (saveDraft()) router.push("/admin/products/new/media");
+    if (saveDraft() && await latestSync.current) router.push("/admin/products/new/media");
   }
   function addFiles(files: FileList | File[] | null) {
     if (!files) return;

@@ -15,7 +15,7 @@ function failure(error: unknown): Response {
 
 export async function GET(): Promise<Response> {
   try {
-    const identity = await resolveSellerIdentity()
+    const identity = await resolveSellerIdentity({ legacyProfile: true })
     if (!identity) {
       await clearSellerSession()
       return Response.json({ error: 'Sign in again.' }, { status: 401, headers: privateHeaders })
@@ -30,7 +30,7 @@ export async function PUT(request: Request): Promise<Response> {
   if (!body || fields.some((field) => typeof body[field] !== 'string' || !(body[field] as string).trim())) return invalidInput()
   const update = Object.fromEntries(fields.map((field) => [field, (body[field] as string).trim()])) as unknown as UpdateSellerRequestDto
   try {
-    const identity = await resolveSellerIdentity()
+    const identity = await resolveSellerIdentity({ legacyProfile: true })
     const { accessToken } = await readSellerTokens()
     if (!identity || !accessToken) {
       await clearSellerSession()
@@ -38,7 +38,7 @@ export async function PUT(request: Request): Promise<Response> {
     }
     const saved = await apiRequest({ service: 'seller', method: 'PUT', path: '/api/v1/seller', bearerToken: accessToken, body: update })
     if (!isSellerResponseDTO(saved)) throw new ApiError('invalid_response', 'seller')
-    const verified = await resolveSellerIdentity()
+    const verified = await resolveSellerIdentity({ legacyProfile: true })
     if (!verified || fields.some((field) => verified.profile[field] !== update[field])) throw new ApiError('invalid_response', 'seller')
     return Response.json({ profile: verified.profile, source: verified.source }, { headers: privateHeaders })
   } catch (error) { return failure(error) }

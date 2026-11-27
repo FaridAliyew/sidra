@@ -3,7 +3,7 @@ import { ApiError } from '@/lib/api/errors'
 import { apiRequest } from '@/lib/api/http'
 import { isSellerResponseDTO, type SellerResponseDTO } from '@/lib/api/contracts/seller'
 import { ACCESS_COOKIE, REFRESH_COOKIE, sellerCookieOptions, isTokenPair, accessLifetimeSeconds, authenticatedSubjectEmail } from './seller-cookie'
-import { selectExactSellerByEmail } from './seller-identity'
+import { canonicalAccountProfile, selectExactSellerByEmail } from './seller-identity'
 
 export { isTokenPair, accessLifetimeSeconds }
 
@@ -33,11 +33,23 @@ export async function verifySellerSession(): Promise<SellerResponseDTO | null> {
   return identity?.profile ?? null
 }
 
-export interface SellerIdentity { profile: SellerResponseDTO; source: 'myInfo' | 'directory' | 'incomplete' }
+export interface SellerIdentity { profile: SellerResponseDTO; source: 'canonical' | 'myInfo' | 'directory' | 'incomplete' }
 
-export async function resolveSellerIdentity(): Promise<SellerIdentity | null> {
+export async function resolveSellerIdentity({ legacyProfile = false }: { legacyProfile?: boolean } = {}): Promise<SellerIdentity | null> {
   const { accessToken } = await readSellerTokens()
   if (!accessToken) return null
+  if (!legacyProfile) {
+    try {
+      const account = await apiRequest({ service: 'seller', method: 'GET', path: '/api/v1/seller-center/accounts/me', bearerToken: accessToken })
+      const profile = canonicalAccountProfile(account, authenticatedSubjectEmail(accessToken))
+      if (!profile) throw new ApiError('invalid_response', 'seller')
+      return { profile, source: 'canonical' }
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return null
+      // Keep the exact existing identity lookup only for accounts lacking the new record.
+      if (!(error instanceof ApiError) || error.status !== 404) throw error
+    }
+  }
   try {
     const profile = await apiRequest({ service: 'seller', method: 'GET', path: '/api/v1/seller/myInfo', bearerToken: accessToken })
     if (!isSellerResponseDTO(profile)) throw new ApiError('invalid_response', 'seller')

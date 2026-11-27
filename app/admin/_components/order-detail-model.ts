@@ -1,13 +1,18 @@
+import {isApiDetailOrder,initialApiOrderDetail,apiOrderBreakdown,type ApiDetailOrder} from "./order-detail-api-adapter";
 import type { SellerOrder } from "./seller-orders-model";
 import type { storeProductImages } from "./store-product-images";
 
+export type DetailOrderInput = SellerOrder | ApiDetailOrder;
+export type OrderDetailLine={name:string;description:string;sku:string;variant:string;price:number;quantity:number;image:keyof typeof storeProductImages | "";total?:number;rowKey?:string};
+export type OrderBreakdown={total:number;shipping:number;discount:number;subtotal:number;vat:number;lines:OrderDetailLine[]};
 export type OrderAddress = { name: string; street: string; city: string; postal: string; country: string };
 export type DetailDraft = {
   address: OrderAddress; tags: string[]; customerNote: string; message: string;
   request: string; requestNote: string; activity: { id: string; at: string; title: string; detail: string }[];
 };
 export const orderDetailKey = (id: string) => `sidra-order-detail-v1:${id}`;
-export function initialOrderDetail(order: SellerOrder): DetailDraft {
+export function initialOrderDetail(order: DetailOrderInput): DetailDraft {
+  if(isApiDetailOrder(order)) return initialApiOrderDetail();
   const german = order.country === "DE";
   return {
     address: { name: order.customer === "Elena K." ? "Elena Keller" : order.customer, street: german ? "Friedrichstraße 123" : "Sample Street 12", city: german ? "Berlin" : "Sample City", postal: german ? "10117" : "10000", country: order.country },
@@ -16,7 +21,7 @@ export function initialOrderDetail(order: SellerOrder): DetailDraft {
     message: "", request: "", requestNote: "", activity: [],
   };
 }
-export function parseOrderDetail(raw: string, order: SellerOrder): DetailDraft {
+export function parseOrderDetail(raw: string, order: DetailOrderInput): DetailDraft {
   const initial = initialOrderDetail(order);
   try {
     const data = JSON.parse(raw);
@@ -29,7 +34,10 @@ export function parseOrderDetail(raw: string, order: SellerOrder): DetailDraft {
     return initial;
   } catch { return initial; }
 }
-export function orderBreakdown(order: SellerOrder) {
+export function orderBreakdown(order: SellerOrder):Omit<OrderBreakdown,"lines"> & {lines:(Omit<OrderDetailLine,"image"> & {image:keyof typeof storeProductImages})[]};
+export function orderBreakdown(order: DetailOrderInput):OrderBreakdown;
+export function orderBreakdown(order: DetailOrderInput):OrderBreakdown {
+  if(isApiDetailOrder(order)) return apiOrderBreakdown(order);
   const total = Math.round(order.total * 100);
   const shipping = 2000;
   const discount = total > 100000 ? 10000 : 0;

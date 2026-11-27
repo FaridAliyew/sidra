@@ -1,9 +1,11 @@
 "use client";
 
 import Image from "next/image";
+import { useSellerProfile } from "./SellerSessionBoundary";
+import { readLinkedListing, saveLinkedCategory } from "@/lib/seller-workspace/product-draft-link";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { ArrowRightIcon, CheckIcon, CloseIcon, DiamondIcon, GridIcon, HelpCircleIcon } from "@/components/Icons";
 import hero from "@/app/images/brands/hero.png";
 import { SellerOnboardingFrame } from "./SellerOnboardingFrame";
@@ -33,6 +35,9 @@ function ProductTypeIcon({ type }: { type: JewelleryProductType }) {
 
 export function AddProductBasic() {
   const router = useRouter();
+  const actor = useSellerProfile();
+  const serverSaving = useRef(false);
+  const localSaveVersion = useRef(0);
   const raw = useSyncExternalStore(subscribe, snapshot, () => "");
   const initial = useMemo(() => {
     let saved = { basic: "", catalog: "", drafts: "" };
@@ -53,6 +58,27 @@ export function AddProductBasic() {
   const steps = ["Basic Info", detailTitle, "Media", "Variants & Inventory", "Pricing & Shipping", "Review & Submit"];
   const ready = !productBasicIssues(data).length;
   const collectionOptions = [...new Set([...collections, ...initial.catalog.products.map((p) => p.collection).filter(Boolean), ...extraCollections, ...(data.collection ? [data.collection] : [])])];
+
+  useEffect(() => {
+    if (!actor?.id || !data.id) return;
+    const controller = new AbortController();
+    readLinkedListing(actor.id, data.id, controller.signal).then((listing) => {
+      if (!controller.signal.aborted && listing) setFeedback("Linked server draft #" + listing.id + " read. Local category labels and unsupported fields are unchanged.");
+    }).catch(error => { if (!controller.signal.aborted) setFeedback(error instanceof Error ? error.message : "The linked server draft could not be read. Local data is unchanged."); });
+    return () => controller.abort();
+  }, [actor?.id, data.id]);
+
+  async function syncBasicDraft(saved: ProductBasicData, version: number) {
+    if (serverSaving.current) { setFeedback("Basic draft saved locally. Another server save is in progress; these latest changes are not confirmed on the server."); return; }
+    serverSaving.current = true;
+    try {
+      if (!actor?.id) throw new Error("The seller session could not be verified.");
+      const result = await saveLinkedCategory(actor.id, saved.id, {category:saved.category,subcategory:saved.subcategory}, {name:saved.name,description:saved.shortDescription});
+      if (version === localSaveVersion.current) setFeedback(!result ? "Basic draft saved in this browser session. Server saving awaits the actual price from Pricing; no empty listing was created." : "Basic draft saved locally. Name and description saved to linked server draft #" + result.listing.id + ". " + (result.matched ? "Category and subcategory IDs exactly matched the actual directory." : result.gap) + " Other local fields remain local.");
+    } catch (error) {
+      if (version === localSaveVersion.current) setFeedback("Basic draft saved locally. Server save is not confirmed. " + (error instanceof Error ? error.message : "Reread the linked server draft before retrying."));
+    } finally { serverSaving.current = false; }
+  }
 
   function update<K extends keyof ProductBasicData>(key: K, value: ProductBasicData[K]) { setEdits({ ...data, [key]: value }); setFeedback(""); }
   function openInfo(title: string, text: string) { setInfo({ title, text }); dialog.current?.showModal(); }
@@ -92,6 +118,8 @@ export function AddProductBasic() {
       window.dispatchEvent(new Event("sidra-products-updated"));
       window.dispatchEvent(new Event("sidra-product-basic-updated"));
       setFeedback(saved.name.trim() ? "Draft saved in this browser session. You can find it in Products. It has not been published." : "Basic draft saved. Enter a product name to add it to the Products list.");
+      localSaveVersion.current += 1;
+      void syncBasicDraft(saved, localSaveVersion.current);
       return true;
     } catch { setFeedback("Your draft could not be saved. Please allow browser storage and try again."); return false; }
   }

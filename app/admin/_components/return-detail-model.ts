@@ -1,5 +1,7 @@
+import {isApiDetailReturn,type ApiDetailReturn} from "./return-detail-api-adapter";
 import type { SellerReturn } from "./seller-returns-model";
 
+export type ReturnDetailInput=SellerReturn|ApiDetailReturn;
 export const returnDetailKey = (id: string) => `sidra-return-inspection-v1:${id}`;
 export const inspectionFields = [
   { key: "condition", label: "Item condition", options: ["Not checked", "New", "Good", "Damaged"] },
@@ -11,8 +13,8 @@ export const inspectionFields = [
 ] as const;
 export const returnResolutions = ["Restock Item", "Exchange Item", "Repair Item", "Reject Return"];
 export type ReturnInspection = { checks: Record<string, string>; notes: string; resolution: string; location: string; internalNote: string; amount: string; shipping: boolean; deductFee: boolean; fee: string; issueNow: boolean; history: { id: string; at: string; title: string }[] };
-export function emptyReturnInspection(item: SellerReturn): ReturnInspection { return { checks: Object.fromEntries(inspectionFields.map((field) => [field.key, "Not checked"])), notes: "", resolution: "Restock Item", location: item.location, internalNote: "", amount: String(item.amount), shipping: false, deductFee: false, fee: "0", issueNow: true, history: [] }; }
-export function parseReturnInspection(raw: string, item: SellerReturn): ReturnInspection {
+export function emptyReturnInspection(item: ReturnDetailInput): ReturnInspection { return { checks: Object.fromEntries(inspectionFields.map((field) => [field.key, "Not checked"])), notes: "", resolution: "Restock Item", location: isApiDetailReturn(item)?"Main Warehouse":item.location, internalNote: "", amount: isApiDetailReturn(item)?"":String(item.amount), shipping: false, deductFee: false, fee: "0", issueNow: true, history: [] }; }
+export function parseReturnInspection(raw: string, item: ReturnDetailInput): ReturnInspection {
   const initial = emptyReturnInspection(item);
   try {
     const data = JSON.parse(raw);
@@ -25,7 +27,7 @@ export function parseReturnInspection(raw: string, item: SellerReturn): ReturnIn
   } catch { return initial; }
 }
 function cents(value: string) { return /^\d+(?:\.\d{1,2})?$/.test(value) && Number.isFinite(Number(value)) ? Math.round(Number(value) * 100) : NaN; }
-export function inspectionSummary(draft: ReturnInspection, item: SellerReturn) {
+export function inspectionSummary(draft: ReturnInspection, item: ReturnDetailInput) {
   const checked = (key: string) => { const field = inspectionFields.find((entry) => entry.key === key); return Boolean(field && draft.checks[key] !== "Not checked" && (field.options as readonly string[]).includes(draft.checks[key])); };
   const groups = [checked("condition"), checked("stone"), checked("metal"), checked("certificate"), checked("packaging") && checked("tamper")];
   const amount = cents(draft.amount);

@@ -1,6 +1,8 @@
 "use client";
 
 import Image from "next/image";
+import { useSellerProfile } from "./SellerSessionBoundary";
+import { readLinkedListing, saveLinkedListing, type LinkedListing } from "@/lib/seller-workspace/product-draft-link";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -53,6 +55,9 @@ function MoneyField({ label, value, onChange, required = false, readOnly = false
 
 export function ProductPricingDiscount() {
   const router = useRouter();
+  const actor = useSellerProfile();
+  const [linked, setLinked] = useState<{actorId:number;draftId:string;listing:LinkedListing}|null>(null);
+  const saving = useRef(false);
   const raw = useSyncExternalStore(subscribe, snapshot, () => "");
   const mobile = useSyncExternalStore(subscribeMobile, () => window.matchMedia("(max-width: 600px)").matches, () => false);
   const compact = useSyncExternalStore(subscribeCompact, () => window.matchMedia("(max-width: 1023px)").matches, () => false);
@@ -65,7 +70,8 @@ export function ProductPricingDiscount() {
   }, [raw]);
   const { basic } = initial;
   const [edits, setEdits] = useState<ProductPricingData | null>(null);
-  const data = edits?.productId === basic.id ? edits : initial.data;
+  const serverPrice = linked?.actorId === actor?.id && linked?.draftId === basic.id ? linked.listing.originalPrice : null;
+  const data = edits?.productId === basic.id ? edits : initial.data.price || serverPrice === null ? initial.data : {...initial.data, price:String(serverPrice)};
   const [media, setMedia] = useState<{ owner: string; ready: boolean; images: { id: string; url: string; alt: string }[] }>({ owner: "", ready: false, images: [] });
   const images = media.owner === basic.id ? media.images : [];
   const [imageIndex, setImageIndex] = useState(0);
@@ -101,9 +107,19 @@ export function ProductPricingDiscount() {
     return () => { cancelled = true; urls.forEach((url) => URL.revokeObjectURL(url)); };
   }, [basic.id]);
 
+  useEffect(() => {
+    if (!actor?.id || !basic.id) return;
+    const controller = new AbortController();
+    readLinkedListing(actor.id, basic.id, controller.signal).then((listing) => {
+      if (!controller.signal.aborted && listing) setLinked({actorId:actor.id!,draftId:basic.id,listing});
+    }).catch((error) => { if (!controller.signal.aborted) setFeedback(error instanceof Error ? error.message : "The server listing could not be read. Your local draft is unchanged."); });
+    return () => controller.abort();
+  }, [actor?.id, basic.id]);
+
   function update<K extends keyof ProductPricingData>(key: K, value: ProductPricingData[K]) { setEdits({ ...data, [key]: value }); setFeedback(""); }
   function openInfo(title: string, text: string) { setInfo({ title, text }); dialog.current?.showModal(); }
-  function saveDraft(continueAfter = false) {
+  async function saveDraft(continueAfter = false) {
+    if (saving.current) { setFeedback("A save is already in progress. Your local draft is retained."); return; }
     if (!basic.id) { setFeedback("Save Basic Info before saving product pricing."); return; }
     if (continueAfter && !previousReady) { setFeedback("Complete Basic Info, Product Details, Media and Variants & Inventory before continuing."); return; }
     if (continueAfter && issues.length) { setFeedback(issues.join(" ")); return; }
@@ -117,7 +133,16 @@ export function ProductPricingDiscount() {
       if (savedTime) setNow((current) => Math.max(current, Date.parse(savedTime)));
       window.dispatchEvent(new Event("sidra-product-pricing-updated"));
       setFeedback("Pricing draft saved in this browser session. The product price and campaign have not been published.");
-      if (continueAfter) router.push("/admin/products/new/review-submit");
+      saving.current = true;
+      try {
+        if (!actor?.id) throw new Error("The seller session could not be verified. Your local pricing draft is saved.");
+        const listing = await saveLinkedListing(actor.id, basic.id, {name:basic.name,description:basic.shortDescription,originalPrice:Number(saved.price),jewellery:basic.type === "physical" || basic.type === "custom"});
+        setLinked({actorId:actor.id,draftId:basic.id,listing});
+        setFeedback("Pricing draft saved in this browser session. Product name, description and selling price saved to the server. Discount, tax, cost and history remain local; the product has not been published.");
+        if (continueAfter) router.push("/admin/products/new/review-submit");
+      } catch (error) {
+        setFeedback("Pricing draft saved in this browser session. Server save was not confirmed. " + (error instanceof Error ? error.message : "Refresh and check before retrying."));
+      } finally { saving.current = false; }
     } catch { setFeedback("Pricing could not be saved. Please allow browser storage and try again."); }
   }
   function panel(id: PanelId, title: string, subtitle: string, children: ReactNode, optional = false) {

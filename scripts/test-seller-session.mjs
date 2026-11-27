@@ -11,7 +11,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 } })
 
 const { ACCESS_COOKIE, REFRESH_COOKIE, sellerCookieOptions, isTokenPair, accessLifetimeSeconds, authenticatedSubjectEmail } = await import('../lib/auth/seller-cookie.ts')
-const { selectExactSellerByEmail } = await import('../lib/auth/seller-identity.ts')
+const { canonicalAccountProfile, selectExactSellerByEmail } = await import('../lib/auth/seller-identity.ts')
 const { sameOrigin, readJsonObject, authFailure } = await import('../lib/auth/seller-route.ts')
 const { safeSellerReturnPath, isPublicSellerPath } = await import('../lib/auth/seller-path.ts')
 const { ApiError } = await import('../lib/api/errors.ts')
@@ -23,6 +23,16 @@ test('seller cookies are private and separate from customer state', () => {
   assert.equal(sellerCookieOptions.sameSite, 'lax')
   assert.equal(sellerCookieOptions.path, '/')
   assert.equal(sellerCookieOptions.secure, process.env.NODE_ENV === 'production')
+})
+
+test('canonical pending account identity uses exact subject and leaves brand details separate', () => {
+  const account={sellerId:12,email:'pending@example.test',fullName:'Test owner',phone:'private',role:'USER'}
+  const profile=canonicalAccountProfile(account,'pending@example.test')
+  assert.equal(profile.id,12);assert.equal(profile.fullName,'Test owner')
+  assert.equal(profile.brandName,null);assert.equal(profile.brandEmail,undefined);assert.equal(profile.brandPhone,undefined)
+  assert.equal(canonicalAccountProfile(account,'other@example.test'),null)
+  assert.equal(canonicalAccountProfile({...account,sellerId:0},account.email),null)
+  assert.equal(canonicalAccountProfile({...account,role:'UNKNOWN'},account.email),null)
 })
 
 test('token envelope and expiry fail closed without exposing token', () => {

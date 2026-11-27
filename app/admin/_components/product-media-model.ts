@@ -43,7 +43,8 @@ export function mediaReadiness(assets: ProductMediaAsset[]) {
     { title: "Min. resolution 1080 × 1440", ready: images.length > 0 && images.every((image) => image.width >= 1080 && image.height >= 1440) },
     { title: "Consistent aspect ratio (3:4)", ready: images.length > 0 && images.every((image) => Math.abs(image.width / image.height - .75) < .03) },
   ];
-  return { required, recommendations, ready: required.every((item) => item.ready) };
+  const missing = required.filter((item) => !item.ready).map((item) => item.title);
+  return { required, recommendations, missing, ready: missing.length === 0 };
 }
 
 function openMediaDatabase(): Promise<IDBDatabase> {

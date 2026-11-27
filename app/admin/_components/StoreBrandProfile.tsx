@@ -9,14 +9,18 @@ import { CommercialActivity } from "./CommercialActivity";
 import type { CommercialActivity as CommercialActivityId } from "./commercial-activity-model";
 import { SellerOnboardingFrame } from "./SellerOnboardingFrame";
 import { SellerApiProfilePanel } from "./SellerApiProfilePanel";
-import { DRAFT_KEY, parseBusinessDraft } from "./business-information-model";
+import { DRAFT_KEY } from "./business-information-model";
 import { STORE_DRAFT_KEY, validateStoreImage } from "./store-setup-model";
-import { parseStoreProfile, profileCategories, profileSocialIssue, socialPlatforms, STORE_PROFILE_KEY, storeProfileIssues, type StoreProfile } from "./store-brand-profile-model";
+import { profileCategories, profileSocialIssue, socialPlatforms, STORE_PROFILE_KEY, storeProfileIssues, type StoreProfile } from "./store-brand-profile-model";
 import { loadShipmentFiles, saveShipmentFiles, type ShipmentFile } from "./prepare-shipment-model";
 import common from "./IdentityVerification.module.css";
 import base from "./AddProductBasic.module.css";
 import d from "./OrderDetails.module.css";
 import styles from "./StoreBrandProfile.module.css";
+import { useAdminApiResource } from "./admin-api-data";
+import { useSellerProfile } from "./SellerSessionBoundary";
+import { readLegacyBrandContact, saveBrandProfile, type LegacyBrandContact } from "@/lib/seller-workspace/legacy-brand-contact";
+import { buildStoreBrandInitial, publicBuyerRows, serverBrandImage, type BrandOwnerData, type BrandLegalData, type BrandStoreData, type BrandPublicData } from "./store-brand-profile-api";
 
 const tabs = ["Brand Information", "Public Legal Information", "Store Settings", "Policies", "Shipping & Returns", "Media", "SEO"];
 const shortTabs = ["Brand Info", "Legal Info", "Settings", "Policies", "Shipping", "Media", "SEO"];
@@ -28,9 +32,34 @@ function Panel({ title, children, actions }: { title: string; children: ReactNod
 function SocialIcon({ platform }: { platform: string }) { return platform === "Instagram" ? <InstagramIcon /> : platform === "Facebook" ? <FacebookIcon /> : platform === "YouTube" ? <YouTubeIcon /> : platform === "LinkedIn" ? <LinkedInIcon /> : <span className={styles.pinterest}>p</span>; }
 
 export function StoreBrandProfile() {
+  const actor = useSellerProfile();
+  const [legacyOwner, setLegacyOwner] = useState<{ actorId: number; data?: LegacyBrandContact; error?: string } | null>(null);
+  const [legacyRefresh, setLegacyRefresh] = useState(0);
+  const ownerResource = useAdminApiResource<BrandOwnerData>("profile");
+  const legalResource = useAdminApiResource<BrandLegalData>("legal");
+  const storeResource = useAdminApiResource<BrandStoreData>("store");
+  const previewResource = useAdminApiResource<BrandPublicData>("storePreview");
+  const submissionLock = useRef(false);
+  const legacyContact = ownerResource.status === 404 && legacyOwner?.actorId === actor?.id ? legacyOwner?.data ?? null : null;
+  const ownerData = (ownerResource.data?.sellerId === actor?.id ? ownerResource.data : null) ?? legacyContact;
+  useEffect(() => {
+    const refresh = () => setLegacyRefresh(value => value + 1);
+    window.addEventListener("sidra-seller-profile-updated", refresh);
+    return () => window.removeEventListener("sidra-seller-profile-updated", refresh);
+  }, []);
+  useEffect(() => {
+    if (!actor?.id || ownerResource.status !== 404) return;
+    const actorId = actor.id, controller = new AbortController();
+    readLegacyBrandContact(actorId, controller.signal).then(data => {
+      if (!controller.signal.aborted) setLegacyOwner({ actorId, data });
+    }).catch(error => {
+      if (!controller.signal.aborted) setLegacyOwner({ actorId, error: error instanceof Error ? error.message : "Existing business contacts could not be verified." });
+    });
+    return () => controller.abort();
+  }, [actor?.id, ownerResource.status, legacyRefresh]);
   const raw = useSyncExternalStore(subscribe, snapshot, () => "");
   const narrow = useSyncExternalStore(screenSubscribe, () => window.matchMedia("(max-width: 1000px)").matches, () => false);
-  const initial = useMemo(() => { try { const saved = JSON.parse(raw); return { profile: parseStoreProfile(saved.profile, saved.store), business: parseBusinessDraft(saved.business), hasBusiness: Boolean(saved.business), saved: Boolean(saved.profile) }; } catch { return { profile: parseStoreProfile(""), business: parseBusinessDraft(""), hasBusiness: false, saved: false }; } }, [raw]);
+  const initial = useMemo(() => buildStoreBrandInitial(raw, ownerData, legalResource.data), [raw, ownerData, legalResource.data]);
   const [edited, setEdited] = useState<StoreProfile | null>(null);
   const profile = edited || initial.profile;
   const [activityPreview, setActivityPreview] = useState<CommercialActivityId | null>(null);
@@ -39,7 +68,9 @@ export function StoreBrandProfile() {
   const [previewTab, setPreviewTab] = useState("Legal Information");
   const [legalOpen, setLegalOpen] = useState(true);
   const [buyerLegalOpen, setBuyerLegalOpen] = useState(true);
-  const [feedback, setFeedback] = useState("");
+  const [message, setFeedback] = useState("");
+  const feedback = message || [legacyContact ? "Existing business contacts loaded from your legacy business profile. The supported save uses these contacts if the service permits the operation." : ownerResource.error,
+    legacyOwner?.actorId === actor?.id && ownerResource.status === 404 ? legacyOwner?.error : "", legalResource.error, storeResource.error, previewResource.error].filter(Boolean).join(" ");
   const [assets, setAssets] = useState<ShipmentFile[]>([]);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [assetsReady, setAssetsReady] = useState(false);
@@ -60,20 +91,43 @@ export function StoreBrandProfile() {
   const ktbs = legal.branches[0]?.ktbsNumber || "Not provided";
   const verifiedLabel = "Unverified draft";
   const legalRows = [["Faaliyet Alanı", initial.hasBusiness ? legal.activity : "Not provided"], ["Yetki Belgesi No", ktbs], ["İşletme Adı / Ticaret Unvanı", legalName], ["Şube", legal.branches[0]?.id || "Not provided"], ["Doğrulama Kaynağı", "Verification service not connected"], ["Doğrulama Tarihi", "Not verified"]];
-  const buyerRows = [["Company Name", legalName], ["MERSIS Number", legal.mersis || "Not provided"], ["KEP Address", legal.kep || "Not provided"]];
+  const buyerRows = publicBuyerRows(previewResource.data);
+  const localLogoSource = logo && urls[logo.id] ? urls[logo.id] : "";
+  const ownerLogoSource = serverBrandImage(storeResource.data?.logoUrl);
+  const publicLogoSource = serverBrandImage(previewResource.data?.logoUrl);
+  const bannerSource = (banner && urls[banner.id]) || serverBrandImage(storeResource.data?.bannerUrl);
 
   useEffect(() => { let active = true; loadShipmentFiles("store:brand-profile").then((files) => { if (!active) return; const map: Record<string, string> = {}; for (const file of files) { const url = URL.createObjectURL(file.blob); allocated.current.push(url); map[file.id] = url; } setAssets(files); setUrls(map); setAssetsReady(true); }).catch(() => { if (active) setFeedback("Image storage could not be opened. Reload to retry; saved images have not been overwritten."); }); const allocatedURLs = allocated.current; return () => { active = false; allocatedURLs.forEach((url) => URL.revokeObjectURL(url)); }; }, []);
   function update(patch: Partial<StoreProfile>) { setEdited({ ...profile, ...patch }); }
-  function save() { const issues = storeProfileIssues(profile); if (issues.length) { setFeedback(issues.join(" ")); return; } try { sessionStorage.setItem(STORE_PROFILE_KEY, JSON.stringify({ ...profile, disclosure: true })); window.dispatchEvent(new Event("sidra-store-profile-updated")); setFeedback("Store profile draft saved in this browser. Buyer-facing information has not been published."); } catch { setFeedback("The profile could not be saved. Check browser storage and retry."); } }
+  async function save() {
+    if (submissionLock.current) return;
+    const issues = storeProfileIssues(profile);
+    if (issues.length) { setFeedback(issues.join(" ")); return; }
+    try {
+      sessionStorage.setItem(STORE_PROFILE_KEY, JSON.stringify({ ...profile, disclosure: true }));
+      window.dispatchEvent(new Event("sidra-store-profile-updated"));
+      setFeedback("Store profile draft saved in this browser. Buyer-facing information has not been published.");
+    } catch { setFeedback("The profile could not be saved. Check browser storage and retry."); return; }
+    if (!actor?.id) { setFeedback("Your local profile draft is saved. Verify the current seller account before saving to the service."); return; }
+    submissionLock.current = true;
+    try {
+      await saveBrandProfile(actor.id, { name: profile.name, description: profile.description });
+      ownerResource.refresh();
+      setFeedback("Store name and short description saved and reloaded from the service. Other settings remain local drafts; buyer-store publication has not been confirmed.");
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "The profile service result could not be confirmed.";
+      setFeedback("Your local profile draft is saved. " + detail);
+    } finally { submissionLock.current = false; }
+  }
   function openInfo(title: string, text: string) { setMode("info"); setInfo({ title, text }); dialog.current?.showModal(); }
   function addSocial(selected = "Instagram") { setPlatform(selected); setSocialURL(profile.social.find((item) => item.platform === selected)?.url || ""); setSocialError(""); setMode("social"); setInfo({ title: "Social Media Link", text: "" }); dialog.current?.showModal(); }
   function saveSocial() { const issue = profileSocialIssue(platform, socialURL.trim()); if (issue) { setSocialError(issue); return; } update({ social: [...profile.social.filter((item) => item.platform !== platform), { platform, url: socialURL.trim() }] }); dialog.current?.close(); }
   async function upload(file: File | undefined, kind: "logo" | "banner") { if (!file || !assetsReady || busy) return; const issue = validateStoreImage(file, kind); if (issue) { setFeedback(issue); return; } setBusy(true); let bitmap: ImageBitmap | null = null; try { bitmap = await createImageBitmap(file); if (bitmap.width < 100 || bitmap.height < 100) { setFeedback("Choose an image at least 100 × 100 pixels."); return; } const assetKind = kind === "logo" ? "invoice" : "packing"; const next: ShipmentFile = { id: crypto.randomUUID(), kind: assetKind, name: file.name, type: file.type, size: file.size, blob: file }; const updated = [...assets.filter((item) => item.kind !== assetKind), next]; await saveShipmentFiles("store:brand-profile", updated); const url = URL.createObjectURL(file); allocated.current.push(url); setAssets(updated); setUrls((current) => ({ ...current, [next.id]: url })); setFeedback(`${kind === "logo" ? "Logo" : "Banner"} saved on this device for the draft preview.`); } catch { setFeedback("The image could not be read or saved. Choose another JPG or PNG file."); } finally { bitmap?.close(); setBusy(false); } }
-  function avatar(size = 75) { return logo && urls[logo.id] ? <Image className={styles.logoImage} src={urls[logo.id]} alt={`${profile.name} logo`} width={size} height={size} unoptimized /> : <span className={styles.avatar} style={{ width: size, height: size }}><b>{profile.name.trim().charAt(0) || "L"}</b><small>{profile.name.trim().split(" ")[0] || "LUMEA"}</small></span>; }
+  function avatar(size = 75, publicPreview = false) { const source = localLogoSource || (publicPreview ? publicLogoSource : ownerLogoSource); return source ? <Image className={styles.logoImage} src={source} alt={`${profile.name} logo`} width={size} height={size} unoptimized /> : <span className={styles.avatar} style={{ width: size, height: size }}><b>{profile.name.trim().charAt(0) || ""}</b><small>{profile.name.trim().split(" ")[0] || ""}</small></span>; }
   function imageUpload(kind: "logo" | "banner", title: string) { return <label className={styles.upload}>{title}<input type="file" accept="image/jpeg,image/png" disabled={!assetsReady || busy} onChange={(e) => { void upload(e.target.files?.[0], kind); e.target.value = ""; }} /></label>; }
   function buyerPreview(inDialog = false) {
     return <div className={styles.buyer}>
-      <header>{avatar(65)}<div><h3>{profile.name} <span className={styles.verified} data-verified={false}>{verifiedLabel}</span></h3><p>Local preview &middot; {initial.hasBusiness ? legal.country : "Region not provided"}</p></div>{!inDialog && <button className={d.secondary} onClick={() => { setPreviewOpen(true); previewDialog.current?.showModal(); }}>View Buyer Store &nearr;</button>}</header>
+      <header>{avatar(65, true)}<div><h3>{profile.name} <span className={styles.verified} data-verified={false}>{verifiedLabel}</span></h3><p>Local preview &middot; {previewResource.data?.legalDisclosure?.registeredCity || "Region not provided"}</p></div>{!inDialog && <button className={d.secondary} onClick={() => { setPreviewOpen(true); previewDialog.current?.showModal(); }}>View Buyer Store &nearr;</button>}</header>
       <nav aria-label="Buyer preview tabs">{previewTabs.map((title) => <button key={title} aria-pressed={previewTab === title} onClick={() => setPreviewTab(title)}>{title}</button>)}</nav>
       {previewTab === "Legal Information" ? <div className={styles.publicLegal}>
         <button className={styles.publicLegalHeading} aria-expanded={buyerLegalOpen} aria-label="Buyer legal information" onClick={() => setBuyerLegalOpen(!buyerLegalOpen)}><span>Legal Information <small>(Buyer View)</small></span><ChevronDownIcon /></button>
@@ -83,9 +137,9 @@ export function StoreBrandProfile() {
   }
   const header = <div className={`${base.hero} ${styles.hero}`}><Image src={hero} alt="" fill unoptimized sizes="(min-width: 1024px) 1100px, 100vw" /><nav><Link href="/admin/dashboard">Seller Center</Link> › <span>Store / Brand Profile</span></nav><h1>Store / Brand Profile</h1><p>Manage your store information, branding and how it appears to customers on SIDRA.</p><button className={d.primary} onClick={() => { setPreviewOpen(true); previewDialog.current?.showModal(); }}>View Buyer Store ↗</button></div>;
   return <SellerOnboardingFrame current={0} completed={[]} businessName={initial.profile.name} review dashboard activeSection="Store / Brand Profile" headerContent={header} promotionTitle="Grow Your Brand" promotionDescription="Reach more customers with SIDRA" sidebarExtra={<button className={styles.supportCard} onClick={() => openInfo("Contact Support", "Contact your seller support team for help with your store profile. Support messaging is not connected yet.")}><ShieldCheckIcon /><span><strong>Need Help?</strong><small>Contact Support &rarr;</small></span></button>} onNavigate={(title) => openInfo(title, "This service is not connected yet.")}>
-    <div className={styles.page}><SellerApiProfilePanel /><nav className={styles.tabs} aria-label="Store profile sections">{tabs.map((title, index) => <button key={title} aria-pressed={tab === index} onClick={() => setChosenTab(index)}><span>{title}</span><small>{shortTabs[index]}</small></button>)}</nav><p className={d.sampleNote}>Local store profile draft · Legal verification and buyer-store publishing services are not connected.</p>{feedback && <p role="status" className={d.feedback}>{feedback}</p>}
+    <div className={styles.page}><SellerApiProfilePanel /><nav className={styles.tabs} aria-label="Store profile sections">{tabs.map((title, index) => <button key={title} aria-pressed={tab === index} onClick={() => setChosenTab(index)}><span>{title}</span><small>{shortTabs[index]}</small></button>)}</nav><p className={d.sampleNote}>Profile and legal data use the seller service where available. Unsupported branding edits remain local drafts.</p>{feedback && <p role="status" className={d.feedback}>{feedback}</p>}
       {tab <= 1 ? <div className={styles.columns}>
-        <div className={styles.brandColumn} data-hidden={narrow && tab !== 0}><Panel title="Brand Information"><div className={styles.logoRow}>{avatar()}<div>{imageUpload("logo", "▧ Change Logo")}<small>Recommended 400×400px, PNG or JPG</small></div></div><label className={styles.field}>Store Name <em>*</em><input maxLength={50} value={profile.name} onChange={(e) => update({ name: e.target.value })} /><small>{profile.name.length}/50</small></label><label className={styles.field}>Short Description <em>*</em><textarea rows={4} maxLength={500} value={profile.description} onChange={(e) => update({ description: e.target.value })} /><small>{profile.description.length}/500</small></label><div className={styles.field}>Store Banner<div className={styles.banner}><Image src={banner && urls[banner.id] ? urls[banner.id] : hero} alt="Store banner preview" fill unoptimized={Boolean(banner)} sizes="(max-width: 1000px) 100vw, 350px" /><span>Timeless<br />Elegance</span>{imageUpload("banner", "▧ Change Banner")}</div><small>Recommended 1920×640px, PNG or JPG</small></div><label className={styles.field}>Category<select value={profile.category} onChange={(e) => update({ category: e.target.value })}>{profileCategories.map((value) => <option key={value}>{value}</option>)}</select></label><label className={styles.field}>Website (Optional)<input type="url" placeholder="https://your-store.com" maxLength={300} value={profile.website} onChange={(e) => update({ website: e.target.value })} /></label><div className={styles.field}>Social Media Links<div className={styles.socials}>{socialPlatforms.map((name) => <button key={name} aria-label={`Edit ${name} link`} title={name} data-linked={profile.social.some((item) => item.platform === name)} onClick={() => addSocial(name)}><SocialIcon platform={name} /></button>)}<button className={d.secondary} onClick={() => addSocial()}>+ Add Link</button></div></div></Panel></div>
+        <div className={styles.brandColumn} data-hidden={narrow && tab !== 0}><Panel title="Brand Information"><div className={styles.logoRow}>{avatar()}<div>{imageUpload("logo", "▧ Change Logo")}<small>Recommended 400×400px, PNG or JPG</small></div></div><label className={styles.field}>Store Name <em>*</em><input maxLength={50} value={profile.name} onChange={(e) => update({ name: e.target.value })} /><small>{profile.name.length}/50</small></label><label className={styles.field}>Short Description <em>*</em><textarea rows={4} maxLength={500} value={profile.description} onChange={(e) => update({ description: e.target.value })} /><small>{profile.description.length}/500</small></label><div className={styles.field}>Store Banner<div className={styles.banner}><Image src={bannerSource || hero} alt="Store banner preview" fill unoptimized={Boolean(bannerSource)} sizes="(max-width: 1000px) 100vw, 350px" /><span>Timeless<br />Elegance</span>{imageUpload("banner", "▧ Change Banner")}</div><small>Recommended 1920×640px, PNG or JPG</small></div><label className={styles.field}>Category<select value={profile.category} onChange={(e) => update({ category: e.target.value })}>{profileCategories.map((value) => <option key={value}>{value}</option>)}</select></label><label className={styles.field}>Website (Optional)<input type="url" placeholder="https://your-store.com" maxLength={300} value={profile.website} onChange={(e) => update({ website: e.target.value })} /></label><div className={styles.field}>Social Media Links<div className={styles.socials}>{socialPlatforms.map((name) => <button key={name} aria-label={`Edit ${name} link`} title={name} data-linked={profile.social.some((item) => item.platform === name)} onClick={() => addSocial(name)}><SocialIcon platform={name} /></button>)}<button className={d.secondary} onClick={() => addSocial()}>+ Add Link</button></div></div></Panel></div>
         <div className={styles.rightColumn} data-hidden={narrow && tab !== 1}>
           <CommercialActivity variant="activity" currentActivity={initial.business.activity} selection={activityPreview || initial.business.activity} onSelectionChange={setActivityPreview} sample={!initial.hasBusiness} />
           <Panel title="✿ KTBS draft information" actions={<button className={styles.legalToggle} aria-expanded={legalOpen} aria-controls="profile-legal-records" onClick={() => setLegalOpen(!legalOpen)}><span className={styles.verified} data-verified={false}>{verifiedLabel}</span><ChevronDownIcon /></button>}><div id="profile-legal-records" hidden={!legalOpen}><dl className={styles.legalRows}>{legalRows.map(([title, value], index) => <div key={title}><dt><span>{["♧", "▥", "▣", "♧", "♙", "◷"][index]}</span>{title}</dt><dd>{value}{index === 1 && ktbs !== "Not provided" && <button aria-label="Copy KTBS number" onClick={async () => { try { await navigator.clipboard.writeText(ktbs); setFeedback("KTBS reference copied."); } catch { openInfo("KTBS Reference", ktbs); } }}>▢</button>}</dd></div>)}</dl><div className={styles.locked}><span>♙</span><p>Bu məlumatlar yalnız brauzer qaralamasıdır.<br />KTBS yoxlaması qoşulmayıb.</p><Link href="/admin/onboarding/business-information">Məlumatları aç →</Link></div></div></Panel>

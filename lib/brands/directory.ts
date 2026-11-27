@@ -1,42 +1,25 @@
 import 'server-only'
-
 import { apiRequest } from '@/lib/api/http'
-import { ApiError } from '@/lib/api/errors'
-import { DirectoryError, projectBrands, type PublicBrand } from './projection'
+import { DirectoryError, projectPublicBrandPage, type PublicBrand } from './projection'
 
+/** Public brands use their own IDs; never authenticate as a seller to build this directory. */
 export async function getPublicBrands(): Promise<PublicBrand[]> {
-  const email = process.env.SIDRA_DIRECTORY_EMAIL?.trim()
-  const password = process.env.SIDRA_DIRECTORY_PASSWORD
-  if (!email || !password) throw new DirectoryError('configuration')
-
-  let token: string
   try {
-    const login = await apiRequest<unknown>({
-      service: 'seller', method: 'POST', path: '/api/v1/auth/login',
-      body: { email, password },
-    })
-    if (!login || typeof login !== 'object' || Array.isArray(login) ||
-        typeof (login as Record<string, unknown>).accessToken !== 'string' ||
-        !(login as Record<string, string>).accessToken) throw new DirectoryError('authentication')
-    token = (login as Record<string, string>).accessToken
-  } catch (error) {
-    if (error instanceof DirectoryError) throw error
-    if (error instanceof ApiError && (error.status === 400 || error.status === 401 || error.status === 403)) {
-      throw new DirectoryError('authentication')
+    const read = async (page: number) => projectPublicBrandPage(await apiRequest<unknown>({
+      service: 'user', method: 'GET', path: '/api/v1/brands', query: { page, size: 60 },
+    }), page)
+    const first = await read(0)
+    const brands = [...first.brands]
+    const ids = new Set(brands.map(brand => brand.id))
+    for (let page = 1; page < first.totalPages; page++) {
+      const next = await read(page)
+      if (next.totalElements !== first.totalElements || next.totalPages !== first.totalPages) throw new DirectoryError('source')
+      for (const brand of next.brands) {
+        if (ids.has(brand.id)) throw new DirectoryError('source')
+        ids.add(brand.id); brands.push(brand)
+      }
     }
-    throw new DirectoryError('source')
-  }
-
-  try {
-    const sellers = await apiRequest<unknown>({
-      service: 'seller', method: 'GET', path: '/api/v1/seller', bearerToken: token,
-    })
-    return projectBrands(sellers)
-  } catch (error) {
-    if (error instanceof DirectoryError) throw error
-    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-      throw new DirectoryError('authentication')
-    }
-    throw new DirectoryError('source')
-  }
+    if (brands.length !== first.totalElements) throw new DirectoryError('source')
+    return brands.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id)
+  } catch { throw new DirectoryError('source') }
 }

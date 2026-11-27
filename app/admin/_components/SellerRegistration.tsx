@@ -85,7 +85,7 @@ export function SellerRegistration() {
     setFeedback("");
     let response: Response;
     try {
-      response = await fetch("/api/seller/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fullName: form.get("contactName"), email: form.get("email"), password }) });
+      response = await fetch("/api/seller/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fullName: form.get("contactName"), email: form.get("email"), password, phone: selectedCountry.label + String(form.get("phone") ?? "").replace(/\s/g, "") }) });
     } catch {
       setFeedback("Account creation could not be confirmed. Please check your account before trying again.");
       setPending(false);
@@ -98,7 +98,13 @@ export function SellerRegistration() {
       submissionLock.current = false;
       return;
     }
-    // Extra fields are only a local draft. The register API accepts fullName/email/password.
+    let registration: { signedIn?: boolean };
+    try { registration = await response.json(); }
+    catch {
+      setFeedback("Account creation could not be confirmed. Please check your account before trying again.");
+      setPending(false); submissionLock.current = false; return;
+    }
+    // Business fields remain the original local prefill; account creation also sends the existing phone input.
     try {
       window.sessionStorage.setItem(PREFILL_KEY, JSON.stringify({
         legalName: String(form.get("businessName") ?? ""),
@@ -114,7 +120,7 @@ export function SellerRegistration() {
     } finally {
       setPending(false);
     }
-    router.push("/admin/onboarding/business-information");
+    router.push(registration.signedIn === false ? "/admin?returnTo=%2Fadmin%2Fonboarding%2Fbusiness-information" : "/admin/onboarding/business-information");
     router.refresh();
   }
 

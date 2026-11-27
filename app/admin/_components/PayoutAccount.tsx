@@ -10,6 +10,8 @@ import { ApplicationProgress, SellerOnboardingFrame } from "./SellerOnboardingFr
 import { DRAFT_KEY, PREFILL_KEY, parseBusinessDraft } from "./business-information-model";
 import { validateIdFile } from "./identity-verification-model";
 import { PAYOUT_READY_KEY } from "./jewellery-documents-model";
+import { workspaceRequest } from "@/lib/seller-workspace/client";
+import { useAdminApiResource } from "./admin-api-data";
 import {
   bankCountries, holderNamesMatch, IDENTITY_READY_KEY, normalizeAccountNumber,
   parsePayoutDraft, PAYOUT_DRAFT_KEY, payoutCurrencies, validSwift, validateAccountNumber, type PayoutData,
@@ -59,25 +61,34 @@ function readSnapshot() {
 
 type BankFile = { file: File; preview: string };
 type Errors = Partial<Record<keyof PayoutData, string>>;
+type BankData = { bankName?: string; iban?: string; accountHolder?: string };
 
 export function PayoutAccount() {
   const router = useRouter();
+  const bankResource = useAdminApiResource<BankData>("bank");
+  const submissionLock = useRef(false);
   const snapshot = useSyncExternalStore(subscribeDraft, readSnapshot, () => "");
   const initial = useMemo(() => {
     let saved = { payout: "", business: "", identityReady: false };
     try { if (snapshot) saved = JSON.parse(snapshot); } catch { /* Start with empty bank details. */ }
     const business = parseBusinessDraft(saved.business);
     const payout = parsePayoutDraft(saved.payout || JSON.stringify({ holder: business.legalName, country: business.country }));
-    return { business, payout, identityReady: saved.identityReady };
+    return { business, payout, identityReady: saved.identityReady, hasPayoutDraft: Boolean(saved.payout) };
   }, [snapshot]);
   const [edits, setEdits] = useState<PayoutData | null>(null);
-  const data = edits ?? initial.payout;
+  const data = edits ?? (initial.hasPayoutDraft ? initial.payout : {
+    ...initial.payout,
+    ...(typeof bankResource.data?.accountHolder === "string" ? { holder: bankResource.data.accountHolder } : {}),
+    ...(typeof bankResource.data?.bankName === "string" ? { bank: bankResource.data.bankName } : {}),
+    ...(typeof bankResource.data?.iban === "string" ? { accountNumber: bankResource.data.iban } : {}),
+  });
   const [file, setFile] = useState<BankFile | null>(null);
   const [fileError, setFileError] = useState("");
   const [dragging, setDragging] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [consent, setConsent] = useState(false);
-  const [feedback, setFeedback] = useState("");
+  const [message, setFeedback] = useState("");
+  const feedback = message || bankResource.error;
   const [info, setInfo] = useState({ title: "", text: "" });
   const fileInput = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -154,8 +165,9 @@ export function PayoutAccount() {
     openInfo("Test Deposit Verification", "Test deposit verification is not connected yet. No deposits have been requested or sent, and your bank account has not been verified.");
   }
 
-  function continueToDocuments(event: FormEvent<HTMLFormElement>) {
+  async function continueToDocuments(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submissionLock.current) return;
     if (!validateDetails()) return;
     if (data.method === "document" && !file) {
       setFileError("Please select a bank statement or bank confirmation document.");
@@ -166,13 +178,30 @@ export function PayoutAccount() {
       requestDeposits();
       return;
     }
-    if (saveDraft()) {
-      try {
-        sessionStorage.setItem(PAYOUT_READY_KEY, "true");
-        router.push("/admin/onboarding/jewellery-documents");
-      } catch {
-        setFeedback("The next page could not be opened. Please allow browser storage and try again.");
+    submissionLock.current = true;
+    let saveAccepted = false;
+    try {
+      const payload = { bankName: data.bank.trim(), iban: normalizeAccountNumber(data.accountNumber), accountHolder: data.holder.trim() };
+      await workspaceRequest("saveBank", {}, payload);
+      saveAccepted = true;
+      const confirmed = await workspaceRequest<BankData>("bank");
+      if (confirmed.bankName !== payload.bankName || confirmed.accountHolder !== payload.accountHolder ||
+        typeof confirmed.iban !== "string" || normalizeAccountNumber(confirmed.iban) !== payload.iban) {
+        throw new Error("Reload the bank details before trying again.");
       }
+      if (saveDraft()) {
+        try {
+          sessionStorage.setItem(PAYOUT_READY_KEY, "true");
+          router.push("/admin/onboarding/jewellery-documents");
+        } catch {
+          setFeedback("The next page could not be opened. Please allow browser storage and try again.");
+        }
+      }
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "The bank service result could not be confirmed.";
+      setFeedback((saveAccepted ? "The bank save was accepted, but persistence could not be confirmed. " : "") + detail);
+    } finally {
+      submissionLock.current = false;
     }
   }
 

@@ -3,6 +3,37 @@
   font-size: 12px;
 }
 
+.livePage {
+  color: #252925;
+}
+
+.liveHeading {
+  padding: 28px;
+  color: #252925;
+}
+
+.liveHeading h1 {
+  margin: 0 0 12px;
+  font: 36px/1.15 Georgia, serif;
+}
+
+.livePage .sourceNote,
+.livePage .search input,
+.livePage .filters select {
+  color: #555a55;
+  font-size: 12px;
+}
+
+.livePage .productCell img {
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.livePage button:disabled {
+  cursor: not-allowed;
+  opacity: .5;
+}
+
 .hero {
   min-height: 120px;
   padding-top: 20px;

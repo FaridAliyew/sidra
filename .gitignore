@@ -36,6 +36,7 @@ yarn-error.log*
 
 # local integration docs and test observations (not for repo)
 docs/
+tmp/
 
 # vercel
 .vercel

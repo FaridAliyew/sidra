@@ -15,6 +15,8 @@ import { buildApplicationReview, parseReviewSnapshot, reviewFingerprint, REVIEW_
 import common from "./IdentityVerification.module.css";
 import styles from "./ReviewSubmit.module.css";
 import { APPLICATION_PREVIEW_KEY, createApplicationPreview } from "./application-status-model";
+import { submitSellerOnboarding } from "@/lib/seller-workspace/confirmed-actions";
+import { useSellerProfile } from "./SellerSessionBoundary";
 
 const draftEvents = ["storage", "sidra-business-draft", "sidra-identity-draft", "sidra-payout-draft", "sidra-documents-draft", "sidra-shipping-draft", "sidra-store-draft", "sidra-review-draft"];
 
@@ -97,7 +99,9 @@ function SummaryDetails({ section, review }: { section: ReviewSection; review: A
 }
 
 export function ReviewSubmit() {
+  const actorId = useSellerProfile()?.id;
   const router = useRouter();
+  const submissionLock = useRef(false);
   const rawSnapshot = useSyncExternalStore(subscribeDrafts, readSnapshot, () => "");
   const snapshot = useMemo(() => parseReviewSnapshot(rawSnapshot), [rawSnapshot]);
   const review = useMemo(() => buildApplicationReview(snapshot), [snapshot]);
@@ -127,14 +131,26 @@ export function ReviewSubmit() {
     }
   }
 
-  function submitApplication(event: FormEvent<HTMLFormElement>) {
+  async function submitApplication(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submissionLock.current) return;
     if (!ready || !consent) { setFeedback("Complete all six sections and confirm the declaration before submitting."); return; }
-    if (saveDraft()) {
+    if (!saveDraft()) return;
+    submissionLock.current = true;
+    try {
+      if (!actorId) throw new Error("Sign in again before submitting.");
+      await submitSellerOnboarding(actorId, sessionStorage);
       try {
-        sessionStorage.setItem(APPLICATION_PREVIEW_KEY, JSON.stringify(createApplicationPreview(review)));
+        const preview = createApplicationPreview(review);
+        // This remains a local copy; submission identity, dates and history come only from the service.
+        preview.timeline = [];
+        sessionStorage.setItem(APPLICATION_PREVIEW_KEY, JSON.stringify(preview));
         router.push("/admin/onboarding/application-status");
-      } catch { setFeedback("The status page could not be opened. Please allow browser storage and try again."); }
+      } catch { setFeedback("The service confirmed submission, but the local copy or status page could not be opened. Check application status before submitting again."); }
+    } catch (error) {
+      setFeedback("Your local draft is saved. " + (error instanceof Error ? error.message : "Application submission could not be confirmed.") + " Check application status before trying again.");
+    } finally {
+      submissionLock.current = false;
     }
   }
 

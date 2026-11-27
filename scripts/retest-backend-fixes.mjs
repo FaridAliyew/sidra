@@ -114,9 +114,16 @@ else {
         const id=await verifyCreated(created,fixture.name)
         if(id) {
           const edit={...fixture,name:fixture.name+' updated'}
-          const ownerEdit=await call('seller','PUT','/api/v1/product?id='+id,{body:multipart(edit,small,'PUT'),label:'owner edit regression'})
-          outcome('product-owner-edit',isSuccess(ownerEdit.status)?'passed':'failed',{httpStatus:ownerEdit.status})
-          if(tokens.sellerB){const denied=await call('seller','PUT','/api/v1/product?id='+id,{account:'sellerB',body:multipart({...edit,name:fixture.name+' unauthorized probe'},small,'PUT'),caseId:'7'});outcome('7',denied.status===403?'fixed':isSuccess(denied.status)?'security-failure':'still-failing',{httpStatus:denied.status})}
+          const ownerEdit=await call('seller','PUT','/api/v1/product/'+id,{body:multipart(edit,small,'PUT'),label:'owner edit regression on documented path'})
+          const afterOwner=await call('seller','GET','/api/v1/product/'+id,{label:'verify owner edit persistence'})
+          const ownerVerified=isSuccess(ownerEdit.status)&&afterOwner.status===200&&afterOwner.data?.productName===edit.name&&afterOwner.data?.sellerId===sellerId
+          outcome('product-owner-edit',ownerVerified?'passed':'failed',{httpStatus:ownerEdit.status,persistenceVerified:ownerVerified})
+          if(tokens.sellerB){
+            const denied=await call('seller','PUT','/api/v1/product/'+id,{account:'sellerB',body:multipart({...edit,name:fixture.name+' unauthorized probe'},small,'PUT'),caseId:'7'})
+            const afterDenied=await call('seller','GET','/api/v1/product/'+id,{label:'verify denied edit did not change owner product'})
+            const unchanged=afterDenied.status===200&&afterDenied.data?.productName===afterOwner.data?.productName&&afterDenied.data?.sellerId===sellerId
+            outcome('7',denied.status===403&&ownerVerified&&unchanged?'fixed':isSuccess(denied.status)?'security-failure':'still-failing',{httpStatus:denied.status,ownerEditVerified:ownerVerified,unchangedAfterDenied:unchanged})
+          }else outcome('7','not-run',{reason:'Second seller login did not return an access token'})
           const deleted=await call('seller','DELETE','/api/v1/product?id='+id,{label:'owner fixture cleanup'})
           if(isSuccess(deleted.status)){cleanupIds.delete(id);const absent=await call('seller','GET','/api/v1/product/'+id,{caseId:'8'});outcome('8',absent.status===404?'fixed':'still-failing',{httpStatus:absent.status})}
         }else outcome('product-prerequisite','blocked',{reason:'Fixture creation/ownership verification failed'})

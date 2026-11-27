@@ -2,6 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useAdminApiResource } from "./admin-api-data";
+import { useCaseListing, uniqueIpCase, ipCaseDisplay, caseText, type IpCase } from "./product-case-api";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CloseIcon, ShieldCheckIcon, HelpCircleIcon } from "@/components/Icons";
 import hero from "@/app/images/brands/hero.png";
@@ -29,21 +31,21 @@ function compactSubscribe(callback: () => void) {
   query.addEventListener("change", callback);
   return () => query.removeEventListener("change", callback);
 }
-const complaintDetails = [
-  ["Complaint Status", "Active"], ["Complaint Received", "11 Oct 2026, 16:24"],
-  ["Restriction Applied", "12 Oct 2026, 14:32 (within 48 hours)"],
-  ["Rights Holder / Complainant", "LuxeBrand Co. (Trademark Owner)"], ["Claimed Right Type", "Trademark"],
-  ["Claimed Infringement Summary", 'The complainant claims that this product infringes their registered trademark “LUXE”.'],
-  ["Marketplace Action", "Listing removed from publication."],
-  ["Seller Notification", "Sent via Internal Communication System on 12 Oct 2026, 14:35"],
-];
-const timeline = [["Complaint Received", "11 Oct 2026, 16:24"], ["Listing Restricted", "12 Oct 2026, 14:32"], ["Seller Notified", "12 Oct 2026, 14:35"], ["Objection Draft", "In progress"], ["Under Review", "By SIDRA team"], ["Restored / Rejected", "We will notify you"]];
-
 export function ProductIpObjection({ productId }: { productId: string }) {
+  const canonical = useCaseListing(productId);
+  const complaints = useAdminApiResource<IpCase[]>("ipComplaints", {}, Boolean(canonical.listing));
+  const match = uniqueIpCase(Array.isArray(complaints.data) ? complaints.data : null, canonical.listing?.id, canonical.actor);
+  const caseResource = useAdminApiResource<IpCase>("ipComplaint", { complaintId: match.selected?.id || 0 }, Boolean(match.selected));
+  const complaint = caseResource.data?.id === match.selected?.id && caseResource.data?.sellerId === canonical.actor && caseResource.data?.listingId === canonical.listing?.id ? caseResource.data : null;
+  const serviceError = canonical.error || complaints.error || caseResource.error || (match.ambiguous ? "Multiple complaints match this listing; the existing product route does not identify which complaint to open." : canonical.listing && !complaints.loading && !match.selected ? "No complaint was returned for this listing." : "");
   const raw = useSyncExternalStore(subscribe, () => snapshot(productId), () => '["","",""]');
   const [catalog, productDrafts, stored] = useMemo(() => JSON.parse(raw) as string[], [raw]);
-  const product = useMemo(() => readCatalog(catalog, parseProductDrafts(productDrafts)).products.find((entry) => entry.id === productId), [catalog, productDrafts, productId]);
+  const localProduct = useMemo(() => readCatalog(catalog, parseProductDrafts(productDrafts)).products.find((entry) => entry.id === productId), [catalog, productDrafts, productId]);
   const saved = useMemo(() => parseIpObjection(stored), [stored]);
+  const product = canonical.listing ? { ...localProduct, name: canonical.listing.name, sku: canonical.listing.skus?.length === 1 ? canonical.listing.skus[0].skuCode || "Unavailable" : "Unavailable", category: canonical.listing.categoryId ? String(canonical.listing.categoryId) : "Unavailable", image: "" } : localProduct;
+  const display = ipCaseDisplay(complaint, saved.savedAt);
+  const complaintDetails = display.details;
+  const timeline = display.timeline;
   const [edited, setEdited] = useState<IpObjectionDraft | null>(null);
   const draft = edited ?? saved;
   const compact = useSyncExternalStore(compactSubscribe, () => window.matchMedia("(max-width: 1000px)").matches, () => false);
@@ -84,7 +86,7 @@ export function ProductIpObjection({ productId }: { productId: string }) {
       setEdited(next);
       window.dispatchEvent(new Event("sidra-ip-objection-updated"));
       setFeedback("Objection draft saved in this browser.");
-      if (submit) open("Objection prepared", "Your explanation and supporting documents are saved locally. Submission requires the complaint service to be connected. No objection has been sent and the product status has not changed.");
+      if (submit) open("Objection prepared", "Your explanation and supporting documents are saved locally. The durable server reference for the selected evidence files is not confirmed by the reviewed upload contract. No objection or evidence has been submitted, and the product status has not changed.");
     } catch { setFeedback("The draft could not be saved. Check browser storage and retry."); }
   }
   async function upload(selected: FileList | null, kind: ShipmentFile["kind"]) {
@@ -112,9 +114,9 @@ export function ProductIpObjection({ productId }: { productId: string }) {
   const header = <div className={`${base.hero} ${styles.hero}`}><Image src={hero} alt="" fill unoptimized sizes="100vw" /><nav><Link href="/admin/products">Products</Link> &rsaquo; <Link href={editUrl}>{product?.name || "Product"}</Link> &rsaquo; IP Complaint / Objection</nav><h1>IP Complaint / Objection</h1><p>Review the complaint, upload supporting evidence and submit your objection.</p><p className={base.signature}>Protect<br />Original Design<br />Build Trust<br />Together</p></div>;
   return <SellerOnboardingFrame current={0} completed={[]} review dashboard activeSection="Products" businessName="Lumea Jewellery" headerContent={header} onNavigate={(title) => open(title, "This service is not connected yet.")}>
     {!product ? <section className={styles.card}><h2>Product not found</h2><p>This product is unavailable in the current browser catalogue.</p><Link href="/admin/products">Back to Products</Link></section> : <div className={styles.page}>
-      <section className={styles.product}>{cover || product.image ? <Image src={cover || storeProductImages[product.image as keyof typeof storeProductImages]} alt={product.name} width={112} height={88} unoptimized /> : <div className={styles.noImage}>No image</div>}<div><h2>{product.name}</h2><p>SKU: {product.sku}<br />Product ID: #{productId === "sample-1" ? "10472" : productId}<br />Category: {product.category}</p></div><div className={styles.restricted}><strong><svg width="12" height="14" viewBox="0 0 16 18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="3" y="7" width="10" height="9" rx="1" /><path d="M5 7V5a3 3 0 0 1 6 0v2M8 10v3" /></svg> IP Restricted</strong><small>● Hidden from sale</small></div><dl><dt>Complaint Reference</dt><dd>IP-2026-00174</dd><dt>Restricted on</dt><dd>12 Oct 2026, 14:32</dd></dl></section>
-      <p className={styles.sample}>Sample complaint from the design · Evidence and objections are local drafts.</p>
-      {feedback && <p className={styles.feedback} role="status">{feedback}</p>}
+      <section className={styles.product}>{cover || product.image ? <Image src={cover || storeProductImages[product.image as keyof typeof storeProductImages]} alt={product.name} width={112} height={88} unoptimized /> : <div className={styles.noImage}>No image</div>}<div><h2>{product.name}</h2><p>SKU: {product.sku}<br />Product ID: #{canonical.listing?.id || productId}<br />Category: {product.category}</p></div><div className={styles.restricted}><strong><svg width="12" height="14" viewBox="0 0 16 18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="3" y="7" width="10" height="9" rx="1" /><path d="M5 7V5a3 3 0 0 1 6 0v2M8 10v3" /></svg> {caseText(complaint?.status)}</strong><small>{display.visibility}</small></div><dl><dt>Complaint Reference</dt><dd>{display.reference}</dd><dt>Restricted on</dt><dd>{display.restrictedAt}</dd></dl></section>
+      <p className={styles.sample}>Complaint details come from the seller service when the listing identity and a unique case are verified. Evidence and objections remain local drafts.</p>
+      {(feedback || serviceError) && <p className={styles.feedback} role="status">{feedback || serviceError}</p>}
       {!ready && <button className={styles.secondary} onClick={() => setAttempt((value) => value + 1)}>Retry loading documents</button>}
       <div className={styles.layout}><div className={styles.content}>
         <details open className={`${styles.card} ${styles.complaint}`}><summary><span className={styles.warning}>△</span> Complaint Details</summary><div className={styles.complaintBody}><dl>{complaintDetails.map(([label, value], index) => <div key={label}><dt>{label}</dt><dd>{index === 0 ? <span className={styles.active}>● {value}</span> : value}</dd></div>)}</dl><aside className={styles.blue}><HelpCircleIcon /><p>The marketplace review is document-based and does not replace judicial or administrative remedies.<br /><br />You can submit an objection with evidence. If your objection clearly establishes that the product does not infringe, the listing may be restored after review.<br /><br />You can also pursue your legal rights through the relevant authorities or courts.</p></aside></div></details>
@@ -126,7 +128,7 @@ export function ProductIpObjection({ productId }: { productId: string }) {
           {errors.length > 0 && <ul id="ip-objection-errors" tabIndex={-1} className={styles.errors} role="alert">{errors.map((error) => <li key={error}>{error}</li>)}</ul>}
         </form></div></details>
       </div><aside className={styles.sidebar}>
-        <details open={!compact} className={styles.card}><summary><span className={styles.orange}>◷</span> Case Status Timeline</summary><ol className={styles.timeline}>{timeline.map(([title, time], index) => <li key={title} data-step={index < 3 ? "done" : index === 3 ? "current" : "future"}><span>{index < 3 ? "✓" : ""}</span><div><strong>{title}</strong><small>{time}</small></div></li>)}</ol></details>
+        <details open={!compact} className={styles.card}><summary><span className={styles.orange}>◷</span> Case Status Timeline</summary><ol className={styles.timeline}>{timeline.map(([title, time], index) => <li key={title} data-step={display.steps[index]}><span>{display.steps[index] === "done" ? "✓" : ""}</span><div><strong>{title}</strong><small>{time}</small></div></li>)}</ol></details>
         <details open={!compact} className={styles.card}><summary><span className={styles.green}>◷</span> Time Rules (Türkiye)</summary><div className={styles.rule}><span>◷</span><div><strong>Removal within 48 hours</strong><p>A valid IP complaint can lead to removal from publication within 48 hours.</p></div></div><div className={styles.rule}><span className={styles.green}>◷</span><div><strong>Republication within 24 hours</strong><p>If an objection clearly establishes that the product does not infringe, the listing may be restored after review.</p></div></div><p className={styles.sample}>Timeframes shown in the design are examples, not a live case deadline.</p></details>
         <details open={!compact} className={styles.card}><summary><span className={styles.orange}>◉</span> What happens next?</summary><ol className={styles.next}>{[["You submit your objection", "Provide your explanation and supporting evidence."], ["SIDRA reviews your objection", "Your documents will be reviewed and additional information may be requested."], ["You will be notified", "The result will be sent through the internal communication system."], ["Listing restored or restriction remains", "The review outcome determines the listing status."]].map(([title, text]) => <li key={title}><strong>{title}</strong><p>{text}</p></li>)}</ol></details>
         <Link className={styles.help} href="/admin/support"><HelpCircleIcon /> Need Help? <span>Contact Support &rsaquo;</span></Link>

@@ -1,6 +1,8 @@
 "use client";
 
 import Image from "next/image";
+import { useSellerProfile } from "./SellerSessionBoundary";
+import { readLinkedListing, saveLinkedInventory } from "@/lib/seller-workspace/product-draft-link";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
@@ -37,6 +39,8 @@ type Media = { owner: string; ready: boolean; loaded: boolean; images: { id: str
 
 export function ProductVariantsInventory() {
   const router = useRouter();
+  const actor = useSellerProfile();
+  const saving = useRef(false);
   const raw = useSyncExternalStore(subscribe, snapshot, () => "");
   const initial = useMemo(() => {
     let saved = { basic: "", details: "", ready: "", inventory: "", business: "", catalog: "" };
@@ -97,6 +101,15 @@ export function ProductVariantsInventory() {
     return () => { cancelled = true; urls.forEach((url) => URL.revokeObjectURL(url)); };
   }, [basic.id]);
 
+  useEffect(() => {
+    if (!actor?.id || !basic.id) return;
+    const controller = new AbortController();
+    readLinkedListing(actor.id, basic.id, controller.signal).then((listing) => {
+      if (!controller.signal.aborted && listing) setFeedback(Array.isArray(listing.skus) ? listing.skus.length + " server SKUs returned. Local warehouse allocation, reserved and incoming quantities have not been replaced." : "Linked server listing read. Local warehouse allocation, reserved and incoming quantities are unchanged.");
+    }).catch((error) => { if (!controller.signal.aborted) setFeedback(error instanceof Error ? error.message : "Server inventory could not be read. The local draft is unchanged."); });
+    return () => controller.abort();
+  }, [actor?.id, basic.id]);
+
   function update<K extends keyof ProductInventoryData>(key: K, value: ProductInventoryData[K]) { setEdits({ ...data, [key]: value }); setFeedback(""); }
   function updateVariant(id: string, values: Partial<InventoryVariant>) { update("variants", data.variants.map((variant) => variant.id === id ? { ...variant, ...values } : variant)); }
   function setStock(id: string, location: string, field: "onHand" | "incoming", value: string) {
@@ -131,7 +144,8 @@ export function ProductVariantsInventory() {
     update("variants", generated.variants); setSelection([]);
     setFeedback(`${generated.variants.length} combinations generated. Existing variant details and stock have been preserved.`);
   }
-  function saveDraft(continueAfter = false, destination = "/admin/products/new/pricing-discount") {
+  async function saveDraft(continueAfter = false, destination = "/admin/products/new/pricing-discount") {
+    if (saving.current) { setFeedback("A server save is already in progress. Local inventory is retained."); return; }
     if (!basic.id) { setFeedback("Save Basic Info before saving variants and inventory."); return; }
     if (continueAfter && (!basicReady || !initial.detailsReady || !mediaReady)) { setFeedback("Complete Basic Info, Jewellery / Product Details and Media before continuing."); return; }
     if (continueAfter && issues.length) { setFeedback(issues.join(" ")); return; }
@@ -139,7 +153,20 @@ export function ProductVariantsInventory() {
       sessionStorage.setItem(inventoryKey(basic.id), JSON.stringify(data));
       window.dispatchEvent(new Event("sidra-product-inventory-updated"));
       setFeedback("Variants and inventory saved in this browser session.");
-      if (continueAfter) router.push(destination);
+      saving.current = true;
+      try {
+        if (!actor?.id) throw new Error("The seller session could not be verified. The local inventory draft is saved.");
+        const result = await saveLinkedInventory(actor.id, basic.id, data);
+        if (!result) {
+          setFeedback("Variants and inventory saved in this browser session. Server saving is deferred until Pricing creates a linked listing.");
+          if (continueAfter) router.push(destination);
+        } else {
+          setFeedback("Variants and inventory saved in this browser session. Server SKUs created: " + result.createdSkus + "; exact existing SKUs matched: " + result.matchedSkus + ". Warehouse allocation, reserved/incoming, barcode and other unsupported settings remain local." + (result.gaps.length ? " " + result.gaps.join(" ") : ""));
+          if (continueAfter && !result.gaps.length) router.push(destination);
+        }
+      } catch (error) {
+        setFeedback("Variants and inventory saved in this browser session. Server save is not confirmed. " + (error instanceof Error ? error.message : "Reread the linked listing before retrying."));
+      } finally { saving.current = false; }
     } catch { setFeedback("Unable to save inventory. Please allow browser storage and try again."); }
   }
   function applyBulk(event: FormEvent<HTMLFormElement>) {

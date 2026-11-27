@@ -12,11 +12,12 @@ export const verificationSections = [
 ] as const;
 
 export type VerificationId = (typeof verificationSections)[number]["id"];
-export type VerificationState = "in-review" | "approved" | "pending" | "not-submitted";
+export type VerificationState = "in-review" | "approved" | "pending" | "not-submitted" | "action-required" | "rejected" | "unavailable";
+export type ServerApplicationStatus = "DRAFT" | "IN_PROGRESS" | "SUBMITTED" | "ACTION_REQUIRED" | "APPROVED" | "REJECTED";
 export type TimelineEvent = { id: string; at: string; title: string; description: string; source: string; tone: "gold" | "orange" | "neutral" };
 export type ApplicationStatusData = {
-  kind: "sample" | "preview";
-  status: "under-review" | "draft";
+  kind: "sample" | "preview" | "server";
+  status: "under-review" | "draft" | ServerApplicationStatus | "unavailable";
   submittedAt: string;
   applicationId: string;
   legalName: string;
@@ -30,7 +31,7 @@ export type ApplicationStatusData = {
   email: string;
   phone: string;
   branches: string;
-  ktbsRequired: boolean;
+  ktbsRequired: boolean | null;
   verification: Record<VerificationId, VerificationState>;
   timeline: TimelineEvent[];
 };
@@ -95,5 +96,5 @@ export function applicationDate(value: string, withTime = false): string {
 }
 
 export function verificationLabel(state: VerificationState): string {
-  return { "in-review": "In Review", approved: "Approved", pending: "Pending", "not-submitted": "Not submitted" }[state];
+  return { "in-review": "In Review", approved: "Approved", pending: "Pending", "not-submitted": "Not submitted", "action-required": "Action required", rejected: "Rejected", unavailable: "Unavailable" }[state];
 }

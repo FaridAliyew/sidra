@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { InventoryManagement } from "../_components/InventoryManagement";
+import { LiveInventoryManagement } from "../_components/LiveInventoryManagement";
 
 export const metadata: Metadata = { title: "Inventory Management | SIDRA Seller Center" };
 
 export default function InventoryManagementPage() {
-  return <InventoryManagement />;
+  return <LiveInventoryManagement />;
 }
