@@ -23,6 +23,44 @@ import ring1 from "@/app/images/ring1.png";
 import ring3 from "@/app/images/ring3.png";
 import pearis from "@/app/images/pearis.png";
 
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "https://user-api.sidra.gold/api/v1";
+
+function getStoredToken(): string | null {
+  if (typeof window === "undefined") return null;
+  const directKeys = ["token", "accessToken", "access_token", "sidra_token", "jwt"];
+  for (const key of directKeys) {
+    const val = localStorage.getItem(key);
+    if (val && val !== "undefined" && val !== "null") return val;
+  }
+  try {
+    const rawUser = localStorage.getItem("sidra_user") || localStorage.getItem("user");
+    if (rawUser) {
+      const parsed = JSON.parse(rawUser);
+      return parsed?.token || parsed?.accessToken || null;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function detectCardBrand(num: string): "VISA" | "MASTERCARD" | "TROY" {
+  const digits = num.replace(/\D/g, "");
+  if (digits.startsWith("5") || digits.startsWith("2")) return "MASTERCARD";
+  if (digits.startsWith("9792")) return "TROY";
+  return "VISA";
+}
+
+function parseExpiry(exp: string): { month: number; year: number; formatted: string } {
+  const parts = exp.split("/").map((p) => p.trim());
+  const month = Number(parts[0]) || 12;
+  const rawYear = Number(parts[1]) || 28;
+  const year = rawYear < 100 ? 2000 + rawYear : rawYear;
+  const formatted = `${String(month).padStart(2, "0")}/${String(year).slice(-2)}`;
+  return { month, year, formatted };
+}
+
 // Brand Logos & Icons
 function VisaLogo({ className = "" }: { className?: string }) {
   return (
@@ -234,7 +272,6 @@ const DEFAULT_SAVED_ADDRESS: AddressData = {
   phone: "+90 530 000 00 00",
 };
 
-// Seller Templates matching DeliveryPage exactly
 const SELLER_TEMPLATES = [
   { id: "seller-lumea", name: "Lumea Jewellery", avatarInitial: "L", defaultFee: 25 },
   { id: "seller-aurora", name: "Aurora Jewellery", avatarInitial: "A", defaultFee: 45 },
@@ -246,11 +283,9 @@ export function PaymentPage() {
   const router = useRouter();
   const { cart } = useCartWishlist();
 
-  // Dynamic Address State loaded from localStorage
   const [address, setAddress] = useState<AddressData>(DEFAULT_SAVED_ADDRESS);
-
-  // Persisted delivery summary from DeliveryPage
   const [persistedSellers, setPersistedSellers] = useState<any[] | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     try {
@@ -295,6 +330,44 @@ export function PaymentPage() {
   const [cvv, setCvv] = useState("123");
   const [saveCard, setSaveCard] = useState(true);
 
+  // Fetch saved payment methods from backend when authenticated
+  useEffect(() => {
+    let active = true;
+    const token = getStoredToken();
+    if (!token) return;
+
+    async function loadSavedCards() {
+      try {
+        const res = await fetch(`${API_BASE_URL}/account/payment-methods`, {
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        const list = Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [];
+        if (active && list.length > 0) {
+          const primary = list.find((c: any) => c.defaultMethod) || list[0];
+          if (primary.cardHolderName) setCardholderName(primary.cardHolderName);
+          if (primary.last4) setCardNumber(`•••• •••• •••• ${primary.last4}`);
+          if (primary.expiryMonth && primary.expiryYear) {
+            setExpiryDate(
+              `${String(primary.expiryMonth).padStart(2, "0")} / ${String(primary.expiryYear).slice(-2)}`
+            );
+          }
+        }
+      } catch {
+        // Fallback to default form values
+      }
+    }
+
+    loadSavedCards();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Sync cardholder name if address loads
   useEffect(() => {
     if (address.fullName && cardholderName === "Hüseyin Aliyev") {
@@ -336,9 +409,8 @@ export function PaymentPage() {
     return DEFAULT_ITEMS;
   }, [cart]);
 
-  // Group items by seller matching DeliveryPage exactly (Never generic "SIDRA")
+  // Group items by seller matching DeliveryPage
   const sellerGroups: SellerGroup[] = useMemo(() => {
-    // 1. If active delivery summary was saved from DeliveryPage, use it directly!
     if (persistedSellers && persistedSellers.length > 0) {
       return persistedSellers.map((seller: any) => {
         const mappedItems: SummaryItem[] = seller.items.map((it: any) => {
@@ -372,7 +444,6 @@ export function PaymentPage() {
       });
     }
 
-    // 2. Default design items: 2 in Lumea Jewellery, 1 in Aurora Jewellery
     if (items === DEFAULT_ITEMS) {
       return [
         {
@@ -396,7 +467,6 @@ export function PaymentPage() {
       ];
     }
 
-    // 3. Dynamic chunking matching DeliveryPage (Max 3 items per seller slot)
     const result: SellerGroup[] = [];
     const maxPerBlock = 3;
 
@@ -423,7 +493,6 @@ export function PaymentPage() {
     return result;
   }, [items, persistedSellers]);
 
-  // Total summary calculations
   const totalItemCount = sellerGroups.reduce(
     (acc, seller) => acc + seller.items.reduce((s, it) => s + it.quantity, 0),
     0
@@ -443,19 +512,73 @@ export function PaymentPage() {
     }
   };
 
+  const handleContinueToReview = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+
+    const last4 = cardNumber.replace(/\D/g, "").slice(-4) || "3456";
+    const brand = detectCardBrand(cardNumber);
+    const { month, year, formatted } = parseExpiry(expiryDate);
+
+    // Save tokenized card to backend if user is authenticated and opted in
+    const token = getStoredToken();
+    if (token && selectedMethod === "card" && saveCard && !cardNumber.includes("•")) {
+      try {
+        await fetch(`${API_BASE_URL}/account/payment-methods`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            cardHolderName: cardholderName.trim() || "Cardholder",
+            brand,
+            maskedNumber: `**** **** **** ${last4}`,
+            expiryMonth: month,
+            expiryYear: year,
+            expiry: formatted,
+            gatewayToken: `tok_sidra_${Date.now()}`,
+            defaultMethod: true,
+          }),
+        });
+      } catch {
+        // Proceed to review step even if saving card fails
+      }
+    }
+
+    try {
+      const paymentData = {
+        method: selectedMethod,
+        cardLast4: last4,
+        cardholderName,
+        expiryDate: expiryDate === "MM / YY" ? "12/28" : expiryDate,
+        cardBrand: brand.toLowerCase(),
+        installment,
+        billingChoice,
+        saveCard,
+        promoCode: promoApplied,
+        discountAmount,
+      };
+      localStorage.setItem("sidra_payment_method", JSON.stringify(paymentData));
+    } catch {
+      // ignore
+    }
+
+    setIsSubmitting(false);
+    router.push("/review");
+  };
+
   return (
     <>
       <TopBar />
       <Header />
 
       <main className="min-h-screen bg-[#faf8f5]">
-        {/* ====================================================== */}
-        {/* HERO BANNER SECTION (No image, clean layout)           */}
-        {/* ====================================================== */}
+        {/* HERO BANNER SECTION */}
         <section className="border-b border-line/60 bg-[#faf8f5] pt-10 pb-8 sm:pt-14 sm:pb-12">
           <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
             <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-              {/* Left Title & Description */}
               <div>
                 <h1 className="font-serif text-[36px] sm:text-[42px] lg:text-[46px] font-normal text-ink tracking-tight leading-tight">
                   Payment
@@ -465,10 +588,7 @@ export function PaymentPage() {
                 </p>
               </div>
 
-              {/* Right 4-step Stepper Indicator */}
-              {/* Step 1 & 2 are checked ✓, Step 3 is active 3, Step 4 is inactive 4 */}
               <div className="flex items-center self-start md:self-auto shrink-0 pt-2 md:pt-0">
-                {/* Step 1: Cart (Checked) */}
                 <div className="flex flex-col items-center">
                   <Link
                     href="/cart"
@@ -482,10 +602,8 @@ export function PaymentPage() {
                   </span>
                 </div>
 
-                {/* Line 1 -> 2 (Dark) */}
                 <div className="w-8 sm:w-12 lg:w-16 h-[1.5px] bg-ink mb-5 mx-1 sm:mx-1.5" />
 
-                {/* Step 2: Delivery (Checked) */}
                 <div className="flex flex-col items-center">
                   <Link
                     href="/delivery"
@@ -499,10 +617,8 @@ export function PaymentPage() {
                   </span>
                 </div>
 
-                {/* Line 2 -> 3 (Dark) */}
                 <div className="w-8 sm:w-12 lg:w-16 h-[1.5px] bg-ink mb-5 mx-1 sm:mx-1.5" />
 
-                {/* Step 3: Payment (Active Solid Black) */}
                 <div className="flex flex-col items-center">
                   <div className="w-8 h-8 rounded-full bg-ink text-white flex items-center justify-center text-[13px] font-semibold shadow-sm">
                     3
@@ -512,10 +628,8 @@ export function PaymentPage() {
                   </span>
                 </div>
 
-                {/* Line 3 -> 4 (Light) */}
                 <div className="w-8 sm:w-12 lg:w-16 h-[1.5px] bg-line/80 mb-5 mx-1 sm:mx-1.5" />
 
-                {/* Step 4: Review (Inactive) */}
                 <div className="flex flex-col items-center opacity-60">
                   <div className="w-8 h-8 rounded-full border border-line bg-white text-muted flex items-center justify-center text-[13px] font-medium">
                     4
@@ -529,25 +643,18 @@ export function PaymentPage() {
           </div>
         </section>
 
-        {/* ====================================================== */}
-        {/* MAIN 2-COLUMN CONTENT                                  */}
-        {/* ====================================================== */}
+        {/* MAIN 2-COLUMN CONTENT */}
         <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10 py-8 lg:py-12">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 xl:gap-12 items-start">
-            {/* ====================================================== */}
-            {/* LEFT COLUMN: Payment Options (lg:col-span-7)          */}
-            {/* ====================================================== */}
+            {/* LEFT COLUMN: Payment Options */}
             <div className="lg:col-span-7 space-y-8">
-              {/* ---------------------------------------------------- */}
-              {/* 1. Payment Method                                     */}
-              {/* ---------------------------------------------------- */}
               <div>
                 <h2 className="font-serif text-2xl font-normal text-ink mb-4">
                   1. Payment Method
                 </h2>
 
                 <div className="space-y-3.5">
-                  {/* Option 1: Credit / Debit Card (Selected) */}
+                  {/* Option 1: Credit / Debit Card */}
                   <div
                     onClick={() => setSelectedMethod("card")}
                     className={`rounded-2xl transition-all cursor-pointer ${
@@ -556,7 +663,6 @@ export function PaymentPage() {
                         : "border border-line/80 bg-white p-5 hover:border-line"
                     }`}
                   >
-                    {/* Header Row */}
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3.5">
                         <div className="w-4 h-4 rounded-full border border-ink flex items-center justify-center shrink-0">
@@ -574,7 +680,6 @@ export function PaymentPage() {
                         </div>
                       </div>
 
-                      {/* Card brand logos on right */}
                       <div className="flex items-center gap-2 shrink-0">
                         <VisaLogo />
                         <MastercardLogo />
@@ -582,13 +687,11 @@ export function PaymentPage() {
                       </div>
                     </div>
 
-                    {/* Card details form (visible when selected) */}
                     {selectedMethod === "card" && (
                       <div
                         className="mt-5 pt-4 border-t border-line/40 space-y-4"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        {/* Card Number */}
                         <div>
                           <label
                             htmlFor="pay-card-num"
@@ -612,7 +715,6 @@ export function PaymentPage() {
                           </div>
                         </div>
 
-                        {/* Cardholder Name */}
                         <div>
                           <label
                             htmlFor="pay-card-holder"
@@ -630,7 +732,6 @@ export function PaymentPage() {
                           />
                         </div>
 
-                        {/* Expiry Date & CVV */}
                         <div className="grid grid-cols-2 gap-3.5">
                           <div>
                             <label
@@ -677,7 +778,6 @@ export function PaymentPage() {
                           </div>
                         </div>
 
-                        {/* Save Card Checkbox */}
                         <label className="flex items-center gap-2.5 pt-1 cursor-pointer select-none">
                           <input
                             type="checkbox"
@@ -756,9 +856,7 @@ export function PaymentPage() {
                 </div>
               </div>
 
-              {/* ---------------------------------------------------- */}
-              {/* 2. Installment Options (Optional)                    */}
-              {/* ---------------------------------------------------- */}
+              {/* 2. Installment Options */}
               <div>
                 <h2 className="font-serif text-2xl font-normal text-ink">
                   2. Installment Options <span className="text-muted text-[16px] font-sans font-normal">(Optional)</span>
@@ -768,7 +866,6 @@ export function PaymentPage() {
                 </p>
 
                 <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
-                  {/* Dropdown with Badge */}
                   <div className="relative">
                     <select
                       value={installment}
@@ -785,7 +882,6 @@ export function PaymentPage() {
                     </div>
                   </div>
 
-                  {/* Info Notice Box */}
                   <div className="rounded-xl border border-amber-200/70 bg-[#fffaf5] p-3 sm:p-3.5 flex items-center gap-3">
                     <div className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center shrink-0 text-amber-700">
                       <CalendarIcon className="w-4 h-4" />
@@ -797,16 +893,13 @@ export function PaymentPage() {
                 </div>
               </div>
 
-              {/* ---------------------------------------------------- */}
-              {/* 3. Billing Address                                  */}
-              {/* ---------------------------------------------------- */}
+              {/* 3. Billing Address */}
               <div>
                 <h2 className="font-serif text-2xl font-normal text-ink mb-4">
                   3. Billing Address
                 </h2>
 
                 <div className="space-y-3.5">
-                  {/* Radio 1: Same as delivery address (Selected) */}
                   <div
                     onClick={() => setBillingChoice("same")}
                     className={`rounded-2xl transition-all cursor-pointer ${
@@ -827,7 +920,6 @@ export function PaymentPage() {
                             Same as delivery address
                           </span>
 
-                          {/* Dynamic address rendered from checkout state */}
                           <div className="mt-2 text-[13px] text-ink-soft space-y-0.5 leading-relaxed font-normal">
                             <p className="font-medium text-ink">
                               {address.fullName || `${address.firstName || ""} ${address.lastName || ""}`.trim() || "Hüseyin Aliyev"}
@@ -848,7 +940,6 @@ export function PaymentPage() {
                         </div>
                       </div>
 
-                      {/* Edit link leading back to /checkout */}
                       <Link
                         href="/checkout"
                         className="text-[12.5px] font-medium text-ink underline underline-offset-2 hover:text-black shrink-0 cursor-pointer"
@@ -858,7 +949,6 @@ export function PaymentPage() {
                     </div>
                   </div>
 
-                  {/* Radio 2: Use a different billing address */}
                   <div
                     onClick={() => setBillingChoice("different")}
                     className={`rounded-2xl border p-4 sm:p-5 flex items-center gap-3.5 cursor-pointer transition-all ${
@@ -880,12 +970,9 @@ export function PaymentPage() {
               </div>
             </div>
 
-            {/* ====================================================== */}
-            {/* RIGHT COLUMN: Order Summary (lg:col-span-5)           */}
-            {/* ====================================================== */}
+            {/* RIGHT COLUMN: Order Summary */}
             <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-5">
               <div className="rounded-2xl border border-line/80 bg-white p-5 sm:p-6 shadow-2xs space-y-5">
-                {/* Header */}
                 <div className="flex items-baseline justify-between border-b border-line/50 pb-3.5">
                   <div className="flex items-baseline gap-1.5 flex-wrap">
                     <h2 className="font-serif text-2xl font-normal text-ink">
@@ -903,7 +990,6 @@ export function PaymentPage() {
                   </Link>
                 </div>
 
-                {/* Seller Blocks */}
                 <div className="space-y-6 pt-1">
                   {sellerGroups.map((seller) => {
                     const isCollapsed = collapsedSellers[seller.sellerId];
@@ -912,7 +998,6 @@ export function PaymentPage() {
                         key={seller.sellerId}
                         className="rounded-xl border border-line/70 bg-[#faf8f5]/50 p-4 space-y-4"
                       >
-                        {/* Seller Header */}
                         <div
                           onClick={() => toggleSellerCollapse(seller.sellerId)}
                           className="flex items-center justify-between cursor-pointer select-none"
@@ -941,7 +1026,6 @@ export function PaymentPage() {
                           </div>
                         </div>
 
-                        {/* Seller Items List (without inner padding on thumbnails!) */}
                         {!isCollapsed && (
                           <div className="space-y-3.5 pt-1 border-t border-line/40">
                             {seller.items.map((item) => (
@@ -949,7 +1033,6 @@ export function PaymentPage() {
                                 key={item.id}
                                 className="flex items-start gap-3.5 pt-2"
                               >
-                                {/* Thumbnail: NO PADDING (p-0) */}
                                 <div className="relative w-14 h-14 rounded-lg bg-white border border-line/60 flex items-center justify-center overflow-hidden shrink-0">
                                   <Image
                                     src={item.image}
@@ -960,7 +1043,6 @@ export function PaymentPage() {
                                   />
                                 </div>
 
-                                {/* Details: Name, specs, price directly underneath */}
                                 <div className="flex-1 min-w-0">
                                   <h4 className="text-[13px] font-medium text-ink leading-snug truncate">
                                     {item.name}
@@ -970,20 +1052,17 @@ export function PaymentPage() {
                                       {item.specs}
                                     </p>
                                   )}
-                                  {/* Price underneath as requested */}
                                   <p className="mt-1 text-[13px] font-semibold text-ink">
                                     ${item.price.toLocaleString()}
                                   </p>
                                 </div>
 
-                                {/* Quantity on the right */}
                                 <span className="text-[12.5px] text-muted font-medium pt-1 shrink-0">
                                   x{item.quantity}
                                 </span>
                               </div>
                             ))}
 
-                            {/* Seller breakdown */}
                             <div className="border-t border-line/40 pt-3 space-y-1.5 text-[12.5px]">
                               <div className="flex items-center justify-between text-ink-soft">
                                 <span>Items Subtotal</span>
@@ -1014,7 +1093,7 @@ export function PaymentPage() {
                   })}
                 </div>
 
-                {/* Grand Total Row */}
+                {/* Grand Total */}
                 <div className="border-t border-line/60 pt-4 flex items-baseline justify-between">
                   <div>
                     <span className="text-[15px] font-semibold text-ink">
@@ -1027,7 +1106,7 @@ export function PaymentPage() {
                   </span>
                 </div>
 
-                {/* Add Promo Code Accordion */}
+                {/* Add Promo Code */}
                 <div className="border-t border-line/60 pt-4">
                   <button
                     type="button"
@@ -1086,34 +1165,16 @@ export function PaymentPage() {
                 <div className="pt-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      // Save payment method data to localStorage for Review page
-                      try {
-                        const last4 = cardNumber.replace(/\s/g, "").slice(-4) || "4242";
-                        const paymentData = {
-                          method: selectedMethod,
-                          cardLast4: last4,
-                          cardholderName,
-                          expiryDate: expiryDate === "MM / YY" ? "12/28" : expiryDate,
-                          cardBrand: "visa",
-                          installment,
-                          billingChoice,
-                          saveCard,
-                        };
-                        localStorage.setItem("sidra_payment_method", JSON.stringify(paymentData));
-                      } catch {
-                        // ignore
-                      }
-                      router.push("/review");
-                    }}
-                    className="w-full rounded-full bg-ink py-4 text-[14px] font-semibold text-white shadow-md hover:bg-neutral-800 transition-all active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2"
+                    disabled={isSubmitting}
+                    onClick={handleContinueToReview}
+                    className="w-full rounded-full bg-ink py-4 text-[14px] font-semibold text-white shadow-md hover:bg-neutral-800 transition-all active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2 disabled:opacity-70"
                   >
-                    <span>Continue to Review</span>
+                    <span>{isSubmitting ? "Saving..." : "Continue to Review"}</span>
                     <ArrowRightIcon width={14} height={14} />
                   </button>
                 </div>
 
-                {/* Back to Delivery link */}
+                {/* Back to Delivery */}
                 <div className="pt-1 text-center">
                   <Link
                     href="/delivery"
@@ -1127,13 +1188,9 @@ export function PaymentPage() {
             </div>
           </div>
 
-          {/* ====================================================== */}
-          {/* SECURITY & TRUST BADGES (Desktop only: hidden lg:block) */}
-          {/* Full-width dedicated row across the whole container    */}
-          {/* ====================================================== */}
+          {/* SECURITY & TRUST BADGES */}
           <div className="hidden lg:block border-t border-line/60 pt-8 mt-12">
             <div className="grid grid-cols-4 gap-6 xl:gap-8">
-              {/* Badge 1 */}
               <div className="flex items-start gap-3">
                 <div className="text-amber-800/80 mt-0.5 shrink-0">
                   <LockIcon width={22} height={22} />
@@ -1148,7 +1205,6 @@ export function PaymentPage() {
                 </div>
               </div>
 
-              {/* Badge 2 */}
               <div className="flex items-start gap-3">
                 <div className="text-amber-800/80 mt-0.5 shrink-0">
                   <ShieldCheckIcon width={22} height={22} />
@@ -1163,7 +1219,6 @@ export function PaymentPage() {
                 </div>
               </div>
 
-              {/* Badge 3 */}
               <div className="flex items-start gap-3">
                 <div className="text-amber-800/80 mt-0.5 shrink-0">
                   <ShieldProtectionIcon className="w-5.5 h-5.5 text-amber-800/80" />
@@ -1178,7 +1233,6 @@ export function PaymentPage() {
                 </div>
               </div>
 
-              {/* Badge 4 */}
               <div className="flex items-start gap-3">
                 <div className="text-amber-800/80 mt-0.5 shrink-0">
                   <RibbonBadgeIcon className="w-5.5 h-5.5 text-amber-800/80" />

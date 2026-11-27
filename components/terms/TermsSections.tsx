@@ -1,21 +1,22 @@
 "use client";
 
 import { ChevronDownIcon } from "../Icons";
-import { TERMS_SECTIONS } from "./termsData";
+import type { TermsSection } from "./termsData";
 
 type TermsSectionsProps = {
+  sections: TermsSection[];
   openId: string | null;
   onToggle: (id: string) => void;
 };
 
 /**
- * Desktop (lg+): every section is fully visible.
- * Tablet / mobile: accordion, one open at a time.
+- Desktop (lg+): every section is fully visible.
+- Tablet / mobile: accordion, one open at a time.
  */
-export function TermsSections({ openId, onToggle }: TermsSectionsProps) {
+export function TermsSections({ sections, openId, onToggle }: TermsSectionsProps) {
   return (
     <div className="divide-y divide-line">
-      {TERMS_SECTIONS.map((s, i) => {
+      {sections.map((s, i) => {
         const open = openId === s.id;
         return (
           <article key={s.id} id={s.id} className="scroll-mt-28 py-1 lg:py-5">
@@ -41,8 +42,8 @@ export function TermsSections({ openId, onToggle }: TermsSectionsProps) {
               id={`${s.id}-panel`}
               className={`${open ? "block" : "hidden"} pb-3 pl-[2.6rem] lg:block lg:pt-2 lg:pb-0 lg:pl-[3.75rem]`}
             >
-              {s.body.map((p) => (
-                <p key={p} className="text-[12.5px] leading-relaxed text-muted lg:text-[13px]">
+              {s.body.map((p, idx) => (
+                <p key={`${s.id}-${idx}`} className="text-[12.5px] leading-relaxed text-muted lg:text-[13px]">
                   {p}
                 </p>
               ))}

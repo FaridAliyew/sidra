@@ -20,12 +20,33 @@ import {
   InfoIcon,
   PackageIcon,
 } from "@/components/Icons";
-import { useCartWishlist, ProductItem } from "@/context/CartWishlistContext";
+import { useCartWishlist } from "@/context/CartWishlistContext";
 
 import ring1 from "@/app/images/ring1.png";
-import ring2 from "@/app/images/ring2.png";
 import ring3 from "@/app/images/ring3.png";
 import pearis from "@/app/images/pearis.png";
+
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "https://user-api.sidra.gold/api/v1";
+
+function getStoredToken(): string | null {
+  if (typeof window === "undefined") return null;
+  const directKeys = ["token", "accessToken", "access_token", "sidra_token", "jwt"];
+  for (const key of directKeys) {
+    const val = localStorage.getItem(key);
+    if (val && val !== "undefined" && val !== "null") return val;
+  }
+  try {
+    const rawUser = localStorage.getItem("sidra_user") || localStorage.getItem("user");
+    if (rawUser) {
+      const parsed = JSON.parse(rawUser);
+      return parsed?.token || parsed?.accessToken || null;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
 
 // Helper Calendar Icon
 function CalendarIcon({ className = "w-4 h-4", ...props }: React.SVGProps<SVGSVGElement>) {
@@ -52,12 +73,21 @@ function CalendarIcon({ className = "w-4 h-4", ...props }: React.SVGProps<SVGSVG
 // Shipping method definition
 type ShippingOption = {
   id: string;
+  code?: string;
   name: string;
   duration: string;
   price: number;
   tracking: boolean;
   status: "pending" | "confirmed";
   statusText: string;
+};
+
+type QuoteSummary = {
+  subtotal?: number;
+  deliveryFee?: number;
+  discount?: number;
+  taxAmount?: number;
+  payableTotal?: number;
 };
 
 // Seller Profiles pool
@@ -72,6 +102,7 @@ const SELLER_TEMPLATES = [
     shippingOptions: [
       {
         id: "opt-yurtici",
+        code: "STANDARD",
         name: "Yurtiçi Kargo – Standart",
         duration: "3 – 5 business days",
         price: 25,
@@ -81,6 +112,7 @@ const SELLER_TEMPLATES = [
       },
       {
         id: "opt-aras",
+        code: "EXPRESS",
         name: "Aras Kargo – Hızlı",
         duration: "1 – 2 business days",
         price: 45,
@@ -90,6 +122,7 @@ const SELLER_TEMPLATES = [
       },
       {
         id: "opt-ups",
+        code: "PRIORITY",
         name: "UPS Türkiye – Ekspres",
         duration: "1 – 2 business days",
         price: 70,
@@ -109,6 +142,7 @@ const SELLER_TEMPLATES = [
     shippingOptions: [
       {
         id: "opt-mng",
+        code: "STANDARD",
         name: "MNG Kargo – Standart",
         duration: "3 – 5 business days",
         price: 20,
@@ -118,6 +152,7 @@ const SELLER_TEMPLATES = [
       },
       {
         id: "opt-aras",
+        code: "EXPRESS",
         name: "Aras Kargo – Hızlı",
         duration: "1 – 3 business days",
         price: 40,
@@ -127,6 +162,7 @@ const SELLER_TEMPLATES = [
       },
       {
         id: "opt-ups",
+        code: "PRIORITY",
         name: "UPS Türkiye – Ekspres",
         duration: "1 – 2 business days",
         price: 65,
@@ -146,6 +182,7 @@ const SELLER_TEMPLATES = [
     shippingOptions: [
       {
         id: "opt-yurtici",
+        code: "STANDARD",
         name: "Yurtiçi Kargo – Standart",
         duration: "3 – 5 business days",
         price: 25,
@@ -155,6 +192,7 @@ const SELLER_TEMPLATES = [
       },
       {
         id: "opt-aras",
+        code: "EXPRESS",
         name: "Aras Kargo – Hızlı",
         duration: "1 – 2 business days",
         price: 45,
@@ -164,6 +202,7 @@ const SELLER_TEMPLATES = [
       },
       {
         id: "opt-ups",
+        code: "PRIORITY",
         name: "UPS Türkiye – Ekspres",
         duration: "1 – 2 business days",
         price: 75,
@@ -183,6 +222,7 @@ const SELLER_TEMPLATES = [
     shippingOptions: [
       {
         id: "opt-mng",
+        code: "STANDARD",
         name: "MNG Kargo – Standart",
         duration: "3 – 5 business days",
         price: 20,
@@ -192,6 +232,7 @@ const SELLER_TEMPLATES = [
       },
       {
         id: "opt-aras",
+        code: "EXPRESS",
         name: "Aras Kargo – Hızlı",
         duration: "1 – 2 business days",
         price: 40,
@@ -201,6 +242,7 @@ const SELLER_TEMPLATES = [
       },
       {
         id: "opt-ups",
+        code: "PRIORITY",
         name: "UPS Türkiye – Ekspres",
         duration: "1 – 2 business days",
         price: 65,
@@ -259,6 +301,9 @@ export function DeliveryPage() {
   // Alert banner state
   const [showAlert, setShowAlert] = useState(true);
 
+  // Backend quote overrides (when user is authenticated and cart exists on server)
+  const [quoteSummary, setQuoteSummary] = useState<QuoteSummary | null>(null);
+
   // Raw base items from cart (or defaults)
   const baseItems: DeliveryItem[] = useMemo(() => {
     if (cart && cart.length > 0) {
@@ -289,27 +334,24 @@ export function DeliveryPage() {
   };
 
   // Group items into seller blocks (MAX 3 items per seller block!)
-  // If more items arrive, dynamically generate another seller block!
   const sellerGroups = useMemo(() => {
     const chunks: Array<{
       seller: (typeof SELLER_TEMPLATES)[0];
       items: DeliveryItem[];
     }> = [];
 
-    // If using default items, maintain the exact 2-and-1 layout from design:
     if (baseItems === DEFAULT_DELIVERY_ITEMS) {
       chunks.push({
-        seller: SELLER_TEMPLATES[0], // Lumea Jewellery
+        seller: SELLER_TEMPLATES[0],
         items: [DEFAULT_DELIVERY_ITEMS[0], DEFAULT_DELIVERY_ITEMS[1]],
       });
       chunks.push({
-        seller: SELLER_TEMPLATES[1], // Aurora Jewellery
+        seller: SELLER_TEMPLATES[1],
         items: [DEFAULT_DELIVERY_ITEMS[2]],
       });
       return chunks;
     }
 
-    // Dynamic chunking: max 3 items per seller block
     const maxPerBlock = 3;
     for (let i = 0; i < baseItems.length; i += maxPerBlock) {
       const slice = baseItems.slice(i, i + maxPerBlock);
@@ -341,13 +383,72 @@ export function DeliveryPage() {
     setSelectedShipping((prev) => ({ ...prev, [sellerId]: optionId }));
   };
 
+  // Request live quote from backend when shipping method changes (if JWT exists)
+  useEffect(() => {
+    let active = true;
+    const token = getStoredToken();
+    if (!token) return;
+
+    const firstGroup = sellerGroups[0];
+    const chosenId = firstGroup
+      ? selectedShipping[firstGroup.seller.id] || firstGroup.seller.shippingOptions[0].id
+      : "opt-yurtici";
+    const chosenOpt =
+      firstGroup?.seller.shippingOptions.find((o) => o.id === chosenId) ||
+      firstGroup?.seller.shippingOptions[0];
+
+    async function fetchShippingQuote() {
+      try {
+        const res = await fetch(`${API_BASE_URL}/shipping/quote`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            fulfillmentType: "COURIER",
+            shippingMethodCode: chosenOpt?.code || "STANDARD",
+            address: {
+              city: "Istanbul",
+              region: "Marmara",
+              street: "Bagdat Caddesi",
+              postalCode: "34728",
+            },
+          }),
+        });
+
+        if (!res.ok) return;
+        const json = await res.json();
+        const data = json?.data ?? json;
+
+        if (active && data && typeof data.payableTotal === "number") {
+          setQuoteSummary({
+            subtotal: data.subtotal,
+            deliveryFee: data.deliveryFee,
+            discount: data.discount,
+            taxAmount: data.taxAmount,
+            payableTotal: data.payableTotal,
+          });
+        }
+      } catch {
+        // Fallback to local calculation if user cart on server is empty
+      }
+    }
+
+    fetchShippingQuote();
+    return () => {
+      active = false;
+    };
+  }, [selectedShipping, sellerGroups]);
+
   // Calculations
   const totalItemCount = baseItems.reduce(
     (sum, item) => sum + (quantities[item.id] ?? item.quantity ?? 1),
     0
   );
 
-  const subtotal = baseItems.reduce((sum, item) => {
+  const localSubtotal = baseItems.reduce((sum, item) => {
     const q = quantities[item.id] ?? item.quantity ?? 1;
     return sum + item.price * q;
   }, 0);
@@ -368,14 +469,18 @@ export function DeliveryPage() {
     return map;
   }, [sellerGroups, selectedShipping]);
 
-  const totalDeliveryFees = Object.values(sellerShippingFees).reduce(
+  const localDeliveryFees = Object.values(sellerShippingFees).reduce(
     (sum, s) => sum + s.fee,
     0
   );
 
-  const discount = 150;
-  const tax = Math.round(subtotal * 0.08); // 8% estimated tax
-  const total = Math.max(0, subtotal + totalDeliveryFees - discount + tax);
+  const subtotal = quoteSummary?.subtotal ?? localSubtotal;
+  const totalDeliveryFees = quoteSummary?.deliveryFee ?? localDeliveryFees;
+  const discount = quoteSummary?.discount ?? 150;
+  const tax = quoteSummary?.taxAmount ?? Math.round(subtotal * 0.08);
+  const total =
+    quoteSummary?.payableTotal ??
+    Math.max(0, subtotal + totalDeliveryFees - discount + tax);
 
   // Sync delivery summary to localStorage for the Payment page
   useEffect(() => {
@@ -422,13 +527,10 @@ export function DeliveryPage() {
       <Header />
 
       <main className="flex-1 bg-[#fcfaf7]">
-        {/* ====================================================== */}
-        {/* TOP HERO SECTION (No image, title & 4-step indicator)   */}
-        {/* ====================================================== */}
+        {/* TOP HERO SECTION */}
         <section className="border-b border-line/60 bg-cream-50/50">
           <div className="mx-auto max-w-360 px-4 sm:px-6 lg:px-10 py-7 lg:py-9">
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-              {/* Left: Title & Subtitle */}
               <div>
                 <h1 className="font-serif text-3xl sm:text-4xl lg:text-[40px] font-normal text-ink leading-tight">
                   Delivery Method
@@ -438,9 +540,7 @@ export function DeliveryPage() {
                 </p>
               </div>
 
-              {/* Right: 4-Step Indicator (Step 1 & 2 are dark/active) */}
               <div className="flex items-center gap-2 sm:gap-4 md:gap-6 shrink-0 self-start lg:self-center">
-                {/* Step 1: Cart (Completed / Dark) */}
                 <div className="flex flex-col items-center">
                   <span className="size-7 sm:size-8 rounded-full border-2 border-ink bg-white text-ink font-semibold text-xs sm:text-[13px] grid place-items-center shadow-2xs">
                     <CheckIcon width={13} height={13} className="stroke-[2.5]" />
@@ -448,10 +548,8 @@ export function DeliveryPage() {
                   <span className="text-[11px] sm:text-[12px] font-medium text-ink mt-1.5">Cart</span>
                 </div>
 
-                {/* Completed Line connecting 1 and 2 */}
                 <div className="w-8 sm:w-12 lg:w-16 h-0.5 bg-ink -mt-5" />
 
-                {/* Step 2: Delivery (ACTIVE - Dark) */}
                 <div className="flex flex-col items-center">
                   <span className="size-7 sm:size-8 rounded-full bg-ink text-white font-semibold text-xs sm:text-[13px] grid place-items-center shadow-xs">
                     2
@@ -459,10 +557,8 @@ export function DeliveryPage() {
                   <span className="text-[11px] sm:text-[12px] font-bold text-ink mt-1.5">Delivery</span>
                 </div>
 
-                {/* Inactive Line connecting 2 and 3 */}
                 <div className="w-8 sm:w-12 lg:w-16 h-px bg-line/80 -mt-5" />
 
-                {/* Step 3: Payment */}
                 <div className="flex flex-col items-center opacity-50">
                   <span className="size-7 sm:size-8 rounded-full border border-line bg-cream-50 text-muted font-medium text-xs sm:text-[13px] grid place-items-center">
                     3
@@ -470,10 +566,8 @@ export function DeliveryPage() {
                   <span className="text-[11px] sm:text-[12px] text-muted mt-1.5">Payment</span>
                 </div>
 
-                {/* Inactive Line connecting 3 and 4 */}
                 <div className="w-8 sm:w-12 lg:w-16 h-px bg-line/80 -mt-5" />
 
-                {/* Step 4: Review */}
                 <div className="flex flex-col items-center opacity-50">
                   <span className="size-7 sm:size-8 rounded-full border border-line bg-cream-50 text-muted font-medium text-xs sm:text-[13px] grid place-items-center">
                     4
@@ -485,16 +579,10 @@ export function DeliveryPage() {
           </div>
         </section>
 
-        {/* ====================================================== */}
-        {/* MAIN 2-COLUMN CONTENT                                  */}
-        {/* ====================================================== */}
+        {/* MAIN 2-COLUMN CONTENT */}
         <div className="mx-auto max-w-360 px-4 sm:px-6 lg:px-10 py-8 lg:py-12">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-8 xl:gap-10 items-start">
-            {/* ====================================================== */}
-            {/* LEFT COLUMN: Multi-seller Shipping Options (8 cols)    */}
-            {/* ====================================================== */}
             <div className="lg:col-span-8 space-y-6">
-              {/* Notice Alert Banner (Dynamic Seller Count) */}
               {showAlert && (
                 <div className="rounded-2xl border border-[#f2ded1] bg-[#fcf8f2] p-4 sm:p-5 flex items-start justify-between gap-4 shadow-2xs transition-all">
                   <div className="flex items-start gap-3.5">
@@ -522,9 +610,6 @@ export function DeliveryPage() {
                 </div>
               )}
 
-              {/* ====================================================== */}
-              {/* DYNAMIC SELLER GROUPS (Max 3 items per seller block)    */}
-              {/* ====================================================== */}
               {sellerGroups.map((group) => {
                 const isCollapsed = !!collapsedSellers[group.seller.id];
                 const activeOptionId =
@@ -535,10 +620,8 @@ export function DeliveryPage() {
                     key={group.seller.id}
                     className="rounded-2xl border border-line/80 bg-white p-5 sm:p-6 shadow-2xs space-y-6"
                   >
-                    {/* Seller Header */}
                     <div className="flex items-center justify-between border-b border-line/60 pb-4">
                       <div className="flex items-center gap-3">
-                        {/* Seller Avatar */}
                         <div className="size-10 rounded-full bg-cream-200 border border-line flex items-center justify-center font-serif font-bold text-ink text-sm">
                           {group.seller.avatarInitial}
                         </div>
@@ -567,7 +650,6 @@ export function DeliveryPage() {
                         </div>
                       </div>
 
-                      {/* Collapse Toggle */}
                       <button
                         type="button"
                         onClick={() => toggleSellerCollapse(group.seller.id)}
@@ -586,12 +668,9 @@ export function DeliveryPage() {
                       </button>
                     </div>
 
-                    {/* Seller Content Accordion */}
                     {!isCollapsed && (
                       <div className="space-y-6">
-                        {/* 2-Column: Items Left, Delivery Right */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
-                          {/* Products Left Column */}
                           <div className="space-y-4">
                             {group.items.map((item) => {
                               const qty = quantities[item.id] ?? item.quantity ?? 1;
@@ -602,7 +681,6 @@ export function DeliveryPage() {
                                   className="flex items-center justify-between gap-3.5 p-3.5 rounded-xl bg-[#fcfaf7] border border-line/60"
                                 >
                                   <div className="flex items-center gap-3.5 min-w-0">
-                                    {/* Enlarged image with NO padding */}
                                     <div className="relative size-20 sm:size-21 shrink-0 rounded-xl bg-[#f7f3ec] border border-line/40 overflow-hidden flex items-center justify-center">
                                       <Image
                                         src={item.image}
@@ -626,7 +704,6 @@ export function DeliveryPage() {
                                     </div>
                                   </div>
 
-                                  {/* Stepper centered vertically */}
                                   <div className="flex items-center rounded-lg border border-line bg-white shadow-2xs shrink-0 self-center">
                                     <button
                                       type="button"
@@ -650,7 +727,6 @@ export function DeliveryPage() {
                               );
                             })}
 
-                            {/* Estimated Delivery Notice Banner (Inside left column under products) */}
                             <div className="rounded-xl bg-[#fcf8f3] border border-[#ebdccb]/70 p-3.5 flex items-center gap-3 text-[12px] sm:text-[12.5px] text-ink">
                               <div className="size-8 rounded-full bg-[#fceddf] flex items-center justify-center text-[#a4532b] shrink-0">
                                 <CalendarIcon className="size-4" />
@@ -666,7 +742,6 @@ export function DeliveryPage() {
                             </div>
                           </div>
 
-                          {/* Delivery Options Right Column */}
                           <div>
                             <h4 className="text-[13px] font-semibold text-ink mb-2.5">
                               Choose Delivery Method
@@ -738,7 +813,6 @@ export function DeliveryPage() {
                 );
               })}
 
-              {/* Bottom Return to Cart Link (matching screenshot) */}
               <div className="pt-4">
                 <Link
                   href="/bag"
@@ -750,12 +824,9 @@ export function DeliveryPage() {
               </div>
             </div>
 
-            {/* ====================================================== */}
-            {/* RIGHT COLUMN: Order Summary (4 cols - narrowed)        */}
-            {/* ====================================================== */}
+            {/* RIGHT COLUMN: Order Summary */}
             <div className="lg:col-span-4 space-y-4">
               <div className="rounded-2xl border border-line/80 bg-white p-5 sm:p-6 shadow-2xs space-y-5">
-                {/* Header */}
                 <div className="border-b border-line/50 pb-3.5">
                   <h2 className="font-serif text-2xl font-normal text-ink">
                     Order Summary
@@ -765,7 +836,6 @@ export function DeliveryPage() {
                   </p>
                 </div>
 
-                {/* Items in Summary: Price written UNDER each product */}
                 <div className="space-y-4">
                   {sellerGroups.map((group) =>
                     group.items.map((item) => {
@@ -773,7 +843,6 @@ export function DeliveryPage() {
 
                       return (
                         <div key={`summary-${item.id}`} className="flex items-start gap-3">
-                          {/* Thumbnail with NO padding */}
                           <div className="relative size-14 shrink-0 rounded-xl bg-[#f7f3ec] border border-line/40 overflow-hidden flex items-center justify-center">
                             <Image
                               src={item.image}
@@ -784,7 +853,6 @@ export function DeliveryPage() {
                             />
                           </div>
 
-                          {/* Product Info + Price UNDER it */}
                           <div className="flex-1 min-w-0">
                             <p className="text-[13px] font-semibold text-ink leading-snug line-clamp-1">
                               {item.name}
@@ -792,7 +860,6 @@ export function DeliveryPage() {
                             <p className="text-[11.5px] text-muted mt-0.5">
                               {group.seller.name} • Qty: {qty}
                             </p>
-                            {/* Price placed UNDER each product, not on the right */}
                             <p className="text-[13px] font-bold text-ink mt-1">
                               ${(item.price * qty).toLocaleString()}
                             </p>
@@ -803,14 +870,12 @@ export function DeliveryPage() {
                   )}
                 </div>
 
-                {/* Calculation breakdown */}
                 <div className="border-t border-line/60 pt-4 space-y-2.5 text-[13px]">
                   <div className="flex items-center justify-between text-ink-soft">
                     <span>Item Subtotal ({totalItemCount} items)</span>
                     <span className="font-medium text-ink">${subtotal.toLocaleString()}</span>
                   </div>
 
-                  {/* Dynamic delivery fee row per active seller */}
                   {Object.entries(sellerShippingFees).map(([sellerId, s]) => (
                     <div key={sellerId} className="flex items-center justify-between text-ink-soft">
                       <span>Delivery Fee ({s.sellerName})</span>
@@ -831,7 +896,6 @@ export function DeliveryPage() {
                     <span className="font-medium text-ink">${tax.toLocaleString()}</span>
                   </div>
 
-                  {/* Total */}
                   <div className="flex items-baseline justify-between border-t border-line/60 pt-3.5">
                     <span className="text-[15px] font-semibold text-ink">Total (incl. tax)</span>
                     <span className="font-serif text-2xl font-bold text-ink">
@@ -840,7 +904,6 @@ export function DeliveryPage() {
                   </div>
                 </div>
 
-                {/* Continue to Payment Button */}
                 <div className="pt-1">
                   <Link
                     href="/payment"
@@ -851,7 +914,6 @@ export function DeliveryPage() {
                   </Link>
                 </div>
 
-                {/* 3 Trust Items below CTA */}
                 <div className="border-t border-line/60 pt-4 space-y-3.5">
                   <div className="flex items-start gap-3">
                     <div className="text-[#a4532b] mt-0.5 shrink-0">

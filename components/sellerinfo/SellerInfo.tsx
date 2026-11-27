@@ -1,5 +1,8 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
+import { useEffect, useState, type ComponentType } from "react";
 import heroImage from "@/app/images/lifetimeHero.png";
 import {
   ArrowRightIcon,
@@ -30,7 +33,34 @@ import {
 import { Breadcrumb } from "../shared/Breadcrumb";
 import { Collapsible } from "../shared/Collapsible";
 import { btnPrimary } from "../shared/ui";
-import type { ComponentType } from "react";
+
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "https://user-api.sidra.gold/api/v1";
+
+type MarketplaceOperatorResponse = {
+  published?: boolean;
+  launchReady?: boolean;
+  jurisdiction?: string;
+  legalRole?: string;
+  legalEntityName?: string;
+  legalEntityCountry?: string;
+  registrationKind?: string;
+  registrationOwner?: string;
+  evidenceUrl?: string;
+  status?: string;
+  confirmedBy?: string;
+  sellerIsContractingParty?: boolean;
+  duties?: string[];
+};
+
+type BrandItem = {
+  id?: number;
+  name?: string;
+  slug?: string;
+  description?: string;
+  country?: string;
+  foundedYear?: number;
+};
 
 const metrics = [
   { Icon: CalendarIcon, value: "5+ Yıl", label: "Sidra’da" },
@@ -46,16 +76,6 @@ type LegalRow = {
   info?: boolean;
   verified?: boolean;
 };
-
-const legalRows: LegalRow[] = [
-  { Icon: BankIcon, label: "Ticari Ünvan / İşletme Adı", value: "Lumea Kuyumculuk Ticaret Limited Şirketi" },
-  { Icon: TagIcon, label: "Marka / Mağaza Adı", value: "Lumea Jewellery" },
-  { Icon: DocumentIcon, label: "MERSİS Numarası", value: "1234 5678 9012 3456", info: true },
-  { Icon: BuildingIcon, label: "Vergi Dairesi / Vergi No", value: "Beşiktaş Vergi Dairesi / 123 456 7890" },
-  { Icon: MailIcon, label: "KEP Adresi", value: "lumea@hs03.kep.tr" },
-  { Icon: MapPinIcon, label: "Kayıtlı Adres", value: "Barbaros Mah. Ihlamur Sok. No:5 D:12 Beşiktaş, İstanbul 34353, Türkiye" },
-  { Icon: PhoneIcon, label: "Telefon (Doğrulanmış)", value: "+90 530 000 00 00", verified: true },
-];
 
 const advantages = [
   { Icon: DiamondIcon, label: "Orijinal Ürünler" },
@@ -80,6 +100,108 @@ function VerifiedChip() {
 }
 
 export function SellerInfo() {
+  const [operator, setOperator] = useState<MarketplaceOperatorResponse | null>(null);
+  const [brand, setBrand] = useState<BrandItem | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    async function fetchSellerAndOperatorData() {
+      try {
+        const [operatorRes, brandsRes] = await Promise.allSettled([
+          fetch(`${API_BASE_URL}/legal/marketplace-operator`, {
+            headers: { Accept: "application/json" },
+          }),
+          fetch(`${API_BASE_URL}/brands`, {
+            headers: { Accept: "application/json" },
+          }),
+        ]);
+
+        if (active && operatorRes.status === "fulfilled" && operatorRes.value.ok) {
+          const json = await operatorRes.value.json();
+          const payload = json?.data ?? json;
+          if (payload && typeof payload === "object") {
+            setOperator(payload);
+          }
+        }
+
+        if (active && brandsRes.status === "fulfilled" && brandsRes.value.ok) {
+          const json = await brandsRes.value.json();
+          const list = Array.isArray(json) ? json : json?.data ?? json?.items ?? [];
+          if (Array.isArray(list) && list.length > 0) {
+            const matched =
+              list.find((b: BrandItem) => b?.slug === "lumea-jewellery") || list[0];
+            setBrand(matched);
+          }
+        }
+      } catch {
+        // API əlçatan olmazsa statik məlumatlar göstərilməyə davam edir
+      }
+    }
+
+    fetchSellerAndOperatorData();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const brandName = brand?.name || "Lumea Jewellery";
+  const brandSlug = brand?.slug || "lumea-jewellery";
+  const brandDescription =
+    brand?.description ||
+    "Lumea Jewellery, yüksek kaliteli malzemeler ve eşsiz işçilikle zamansız parçalar yaratır. Koleksiyonlarımız modern zarafeti geleneksel mücevher sanatıyla bir araya getirir.";
+  const locationText = brand?.country
+    ? `İstanbul, ${brand.country}`
+    : operator?.legalEntityCountry
+      ? `İstanbul, ${operator.legalEntityCountry}`
+      : "İstanbul, Türkiye";
+
+  const legalRows: LegalRow[] = [
+    {
+      Icon: BankIcon,
+      label: "Ticari Ünvan / İşletme Adı",
+      value: operator?.legalEntityName || "Lumea Kuyumculuk Ticaret Limited Şirketi",
+      verified: Boolean(operator?.published || operator?.status === "VERIFIED"),
+    },
+    {
+      Icon: TagIcon,
+      label: "Marka / Mağaza Adı",
+      value: brandName,
+    },
+    {
+      Icon: DocumentIcon,
+      label: operator?.registrationKind ? `Kayıt Türü (${operator.registrationKind})` : "MERSİS Numarası",
+      value: operator?.registrationOwner || "1234 5678 9012 3456",
+      info: true,
+    },
+    {
+      Icon: BuildingIcon,
+      label: "Vergi Dairesi / Yargı Yetkisi",
+      value: operator?.jurisdiction
+        ? `${operator.jurisdiction} (${operator.legalRole || "Yetkili Satıcı"})`
+        : "Beşiktaş Vergi Dairesi / 123 456 7890",
+    },
+    {
+      Icon: MailIcon,
+      label: "KEP Adresi",
+      value: "lumea@hs03.kep.tr",
+    },
+    {
+      Icon: MapPinIcon,
+      label: "Kayıtlı Adres",
+      value: `Barbaros Mah. Ihlamur Sok. No:5 D:12 Beşiktaş, İstanbul 34353, ${operator?.legalEntityCountry || "Türkiye"}`,
+    },
+    {
+      Icon: PhoneIcon,
+      label: "Telefon (Doğrulanmış)",
+      value: "+90 530 000 00 00",
+      verified: true,
+    },
+  ];
+
+  const firstLetter = brandName.charAt(0).toUpperCase() || "L";
+  const shortBrandLabel = brandName.split(" ")[0]?.toUpperCase() || "LUMEA";
+
   return (
     <div className="space-y-4 font-sans text-ink">
       {/* Hero */}
@@ -98,7 +220,7 @@ export function SellerInfo() {
           <Breadcrumb
             items={[
               { label: "Ana Sayfa", href: "/" },
-              { label: "Lumea Jewellery", href: "/magaza/lumea-jewellery" },
+              { label: brandName, href: `/magaza/${brandSlug}` },
               { label: "Satıcı Bilgileri" },
             ]}
           />
@@ -106,14 +228,18 @@ export function SellerInfo() {
           <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-4 pb-5 lg:mt-6 lg:gap-x-8 lg:pb-6">
             <div className="grid h-16 w-16 shrink-0 place-items-center rounded-full border border-line bg-white/70 text-center sm:h-20 sm:w-20 lg:h-32 lg:w-32">
               <div>
-                <span className="block font-serif text-2xl leading-none text-amber-700 lg:text-5xl">L</span>
-                <span className="block font-serif text-[8px] tracking-[0.25em] text-amber-700 lg:text-xs">LUMEA</span>
+                <span className="block font-serif text-2xl leading-none text-amber-700 lg:text-5xl">
+                  {firstLetter}
+                </span>
+                <span className="block font-serif text-[8px] tracking-[0.25em] text-amber-700 lg:text-xs">
+                  {shortBrandLabel}
+                </span>
               </div>
             </div>
 
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-serif text-xl text-ink sm:text-2xl lg:text-3xl">Lumea Jewellery</h1>
+                <h1 className="font-serif text-xl text-ink sm:text-2xl lg:text-3xl">{brandName}</h1>
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700">
                   <CheckCircleIcon className="h-3.5 w-3.5" />
                   Doğrulanmış Satıcı
@@ -127,12 +253,12 @@ export function SellerInfo() {
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <MapPinIcon className="h-4 w-4" />
-                  İstanbul, Türkiye
+                  {locationText}
                 </span>
               </div>
             </div>
 
-            <Link href="/magaza/lumea-jewellery" className={`${btnPrimary} lg:ml-4`}>
+            <Link href={`/magaza/${brandSlug}`} className={`${btnPrimary} lg:ml-4`}>
               Mağazayı Görüntüle <ArrowRightIcon className="h-4 w-4" />
             </Link>
           </div>
@@ -206,16 +332,26 @@ export function SellerInfo() {
             <p>
               Satıcının kayıtlı adresi ve doğrulanmış telefon numarası SIDRA tarafından saklanmakta ve
               doğrulanmaktadır. Bu bilgiler gerektiğinde resmi bildirimler için kullanılabilir.
+              {operator?.evidenceUrl && (
+                <>
+                  {" "}
+                  <a
+                    href={operator.evidenceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium underline underline-offset-2"
+                  >
+                    Kayıt Belgesini Görüntüle
+                  </a>
+                </>
+              )}
             </p>
           </div>
         </Collapsible>
 
         {/* Satıcı Hakkında */}
         <Collapsible title="Satıcı Hakkında" tone="white">
-          <p className="text-sm leading-relaxed text-ink-soft">
-            Lumea Jewellery, yüksek kaliteli malzemeler ve eşsiz işçilikle zamansız parçalar yaratır.
-            Koleksiyonlarımız modern zarafeti geleneksel mücevher sanatıyla bir araya getirir.
-          </p>
+          <p className="text-sm leading-relaxed text-ink-soft">{brandDescription}</p>
 
           <ul className="mt-5 grid grid-cols-3 gap-2 text-center">
             {advantages.map(({ Icon, label }) => (
@@ -229,7 +365,7 @@ export function SellerInfo() {
           <div className="relative mt-5 h-44 overflow-hidden rounded-xl lg:h-56">
             <Image
               src={heroImage}
-              alt="Lumea Jewellery hikâyesi"
+              alt={`${brandName} hikâyesi`}
               fill
               sizes="(min-width: 1024px) 30vw, 100vw"
               className="object-cover object-[85%_center]"
@@ -238,13 +374,13 @@ export function SellerInfo() {
             <button
               type="button"
               className="absolute bottom-4 left-4 flex items-center gap-3 text-left text-white"
-              aria-label="Lumea hikâyesini izle"
+              aria-label={`${brandName} hikâyesini izle`}
             >
               <span className="grid h-11 w-11 place-items-center rounded-full bg-white text-ink">
                 <PlayIcon className="h-4 w-4" />
               </span>
               <span className="text-sm leading-tight">
-                Lumea’yı Keşfedin
+                {shortBrandLabel}’yı Keşfedin
                 <br />
                 Hikâyemiz
               </span>

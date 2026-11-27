@@ -3,19 +3,24 @@
 import Link from "next/link";
 import { useState, type MouseEvent } from "react";
 import { ArrowRightIcon, ChevronDownIcon, ListIcon } from "../Icons";
-import { COOKIE_SECTIONS, SIDEBAR_GLANCE } from "./cookieData";
+import { COOKIE_SECTIONS, SIDEBAR_GLANCE, type CookieSection } from "./cookieData";
 
 type CookieSidebarProps = {
+  sections?: CookieSection[];
   activeId: string;
   onSelect: (id: string) => void;
 };
 
-export function CookieSidebar({ activeId, onSelect }: CookieSidebarProps) {
+export function CookieSidebar({
+  sections = COOKIE_SECTIONS,
+  activeId,
+  onSelect,
+}: CookieSidebarProps) {
   const [open, setOpen] = useState(false);
 
   const items = [
     { id: SIDEBAR_GLANCE.id, label: SIDEBAR_GLANCE.label, icon: SIDEBAR_GLANCE.icon, prefix: "" },
-    ...COOKIE_SECTIONS.map((s, i) => ({ id: s.id, label: s.navLabel, icon: s.icon, prefix: `${i + 1}. ` })),
+    ...sections.map((s, i) => ({ id: s.id, label: s.navLabel, icon: s.icon, prefix: `${i + 1}. ` })),
   ];
 
   const go = (e: MouseEvent, id: string) => {
