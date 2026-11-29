@@ -15,10 +15,10 @@ const norm = (s: string) =>
   s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i");
 
 interface Props {
-  address?: Address; 
+  address?: Address;
   isDefault?: boolean;
   onClose: () => void;
-  onSave: (values: AddressFormValues) => void;
+  onSave: (values: AddressFormValues) => Promise<void> | void;
 }
 
 function Field({ label, htmlFor, error, children }: { label: string; htmlFor: string; error?: string; children: ReactNode }) {
@@ -64,6 +64,9 @@ export function AddNewAddressModal({ address, isDefault = false, onClose, onSave
   });
   const [showApt, setShowApt] = useState(Boolean(address?.apartment));
   const [errors, setErrors] = useState<Partial<Record<keyof AddressFormValues, string>>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+
   const country = getCountry(v.countryCode);
   const set = <K extends keyof AddressFormValues>(k: K, val: AddressFormValues[K]) => setV((p) => ({ ...p, [k]: val }));
 
@@ -99,8 +102,11 @@ export function AddNewAddressModal({ address, isDefault = false, onClose, onSave
     else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setListOpen(false); }
   };
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
+    setServerError(null);
+
     const next: typeof errors = {};
     if (!v.fullName.trim()) next.fullName = "Please enter the recipient's full name.";
     if (!v.street.trim()) next.street = "Please enter the street address.";
@@ -108,7 +114,16 @@ export function AddNewAddressModal({ address, isDefault = false, onClose, onSave
     if (!v.postalCode.trim()) next.postalCode = "Required.";
     if (v.phoneLocal.replace(/\D/g, "").length < 7) next.phoneLocal = "Enter a valid phone number.";
     setErrors(next);
-    if (Object.keys(next).length === 0) onSave(v);
+    if (Object.keys(next).length > 0) return;
+
+    setSubmitting(true);
+    try {
+      await onSave(v);
+    } catch (err) {
+      setServerError(err instanceof Error ? err.message : "Failed to save address.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const id = (n: string) => `${uid}-${n}`;
@@ -116,7 +131,7 @@ export function AddNewAddressModal({ address, isDefault = false, onClose, onSave
 
   return (
     <dialog ref={dialogRef} onClose={onClose} aria-labelledby={id("title")}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget && !submitting) onClose(); }}
       className="m-0 mt-auto max-h-[92vh] w-full max-w-none overflow-y-auto rounded-t-2xl bg-cream p-0 text-ink backdrop:bg-black/50 sm:m-auto sm:max-w-[480px] sm:rounded-2xl lg:max-w-[840px]">
       <div className="lg:grid lg:grid-cols-[300px_minmax(0,1fr)]">
         <div className="relative hidden bg-sand lg:block">
@@ -136,10 +151,16 @@ export function AddNewAddressModal({ address, isDefault = false, onClose, onSave
                 {editing ? "Update your delivery address details." : "Add a delivery address to enjoy a seamless shopping experience."}
               </p>
             </div>
-            <button type="button" onClick={onClose} aria-label="Close" className="rounded-md p-1 text-ink hover:bg-sand">
+            <button type="button" disabled={submitting} onClick={onClose} aria-label="Close" className="rounded-md p-1 text-ink hover:bg-sand disabled:opacity-50">
               <CloseIcon />
             </button>
           </header>
+
+          {serverError && (
+            <div role="alert" className="rounded-lg border border-[#B3261E]/40 bg-[#B3261E]/10 px-3 py-2 text-xs text-[#B3261E]">
+              {serverError}
+            </div>
+          )}
 
           <Field label="Full Name" htmlFor={id("name")} error={errors.fullName}>
             <input id={id("name")} autoComplete="name" value={v.fullName} onChange={(e) => set("fullName", e.target.value)}
@@ -228,12 +249,12 @@ export function AddNewAddressModal({ address, isDefault = false, onClose, onSave
           </p>
 
           <div className="space-y-2 pt-1">
-            <button type="submit"
-              className="inline-flex h-12 w-full items-center justify-center rounded-md border border-ink bg-ink text-sm font-medium text-white hover:bg-ink/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
-              Save Address
+            <button type="submit" disabled={submitting}
+              className="inline-flex h-12 w-full items-center justify-center rounded-md border border-ink bg-ink text-sm font-medium text-white hover:bg-ink/85 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+              {submitting ? "Saving..." : "Save Address"}
             </button>
-            <button type="button" onClick={onClose}
-              className="inline-flex h-12 w-full items-center justify-center rounded-md border border-ink/80 bg-white text-sm font-medium text-ink hover:bg-sand">
+            <button type="button" disabled={submitting} onClick={onClose}
+              className="inline-flex h-12 w-full items-center justify-center rounded-md border border-ink/80 bg-white text-sm font-medium text-ink hover:bg-sand disabled:opacity-60">
               Cancel
             </button>
           </div>

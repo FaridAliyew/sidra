@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { OrderDetails } from "./details-data";
 import { StatusBadge } from "./StatusBadge";
 import {
   ArrowRightIcon, BagIcon, BoxIcon, CardIcon, ChatIcon, CheckIcon, ChevronRightIcon,
   DownloadIcon, MastercardIcon, PinIcon, ReturnIcon, TruckIcon,
 } from "./details-icons";
+import { fetchOrderDetailsById } from "@/lib/api/orders";
 
 const money = (n: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
@@ -88,11 +89,59 @@ function ActionRow({ icon, title, hint, href }: { icon: ReactNode; title: string
   return href ? <Link href={href} className={cls}>{inner}</Link> : <button type="button" className={cls}>{inner}</button>;
 }
 
-export function OrderDetailsView({ order }: { order: OrderDetails }) {
+export function OrderDetailsView({ order: initialOrder }: { order: OrderDetails }) {
+  const [order, setOrder] = useState<OrderDetails>(initialOrder);
+  const [loading, setLoading] = useState(true);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setOrder(initialOrder);
+    (async () => {
+      try {
+        const res = await fetchOrderDetailsById(initialOrder.id, initialOrder);
+        if (!active) return;
+        setOrder(res.order);
+        setFeedback({ type: "success", text: res.message });
+      } catch (err) {
+        if (!active) return;
+        setFeedback({
+          type: "error",
+          text: err instanceof Error ? err.message : "Could not refresh order details.",
+        });
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [initialOrder]);
+
   const { summary: s } = order;
 
   return (
     <div className="space-y-6">
+      {loading && (
+        <p role="status" className="text-xs text-muted">Loading order details...</p>
+      )}
+
+      {feedback && !loading && (
+        <div
+          role="status"
+          className={`flex items-center justify-between rounded-xl border px-4 py-3 text-xs ${
+            feedback.type === "success"
+              ? "border-emerald-700/30 bg-emerald-50 text-emerald-900"
+              : "border-[#B3261E]/40 bg-[#B3261E]/10 text-[#B3261E]"
+          }`}
+        >
+          <span>{feedback.text}</span>
+          <button type="button" onClick={() => setFeedback(null)} className="ml-3 font-medium underline">
+            Dismiss
+          </button>
+        </div>
+      )}
+
       <header className="space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <StatusBadge status={order.status} />
@@ -104,10 +153,10 @@ export function OrderDetailsView({ order }: { order: OrderDetails }) {
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Link href={`/account/orders/${order.id}/track`} className={btnDark}>
-            Track Order <ArrowRightIcon width={16} height={16} />
+          Track Order <ArrowRightIcon width={16} height={16} />
         </Link>
         <button type="button" className={btnLight}><DownloadIcon width={16} height={16} /> Download Invoice</button>
-        </div>
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <div className="space-y-4 lg:space-y-6">
@@ -181,7 +230,7 @@ export function OrderDetailsView({ order }: { order: OrderDetails }) {
           <button type="button" className={btnDark}><BagIcon width={16} height={16} /> Buy Again</button>
 
           <div className="space-y-2">
-            <ActionRow icon={<ReturnIcon />} title="Start Return" hint="Available after delivery" />
+            <ActionRow icon={<ReturnIcon />} title="Start Return" hint="Available after delivery" href={`/account/orders/${order.id}/return`} />
             <ActionRow icon={<ChatIcon />} title="Write a Review" hint="Available after delivery" />
             <ActionRow icon={<ChatIcon />} title="Contact Support" hint="Get help with your order" href="/support" />
           </div>

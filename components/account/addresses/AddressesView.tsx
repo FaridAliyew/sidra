@@ -1,57 +1,125 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Address, AddressFormValues } from "./types";
 import { DEFAULT_ID, getCountry, INITIAL_ADDRESSES } from "./data";
 import { AddressCard } from "./AddressCard";
 import { AddNewAddressModal } from "./AddNewAddressModal";
 import { ArrowRight, TrustStrip } from "./parts";
 import { ChevronRightIcon, InfoIcon, PlusIcon, ShieldIcon } from "./icons";
+import { createAddress, deleteAddress, fetchAddresses, updateAddress } from "@/lib/api/addresses";
 
 type ModalState = { open: false } | { open: true; address?: Address };
 
 export function AddressesView({ initial = INITIAL_ADDRESSES, initialDefaultId = DEFAULT_ID }: { initial?: Address[]; initialDefaultId?: string }) {
   const [addresses, setAddresses] = useState<Address[]>(initial);
   const [defaultId, setDefaultId] = useState(initialDefaultId);
-  const [billingId, setBillingId] = useState<string | null>(null); 
+  const [billingId, setBillingId] = useState<string | null>(null);
   const [billingOpen, setBillingOpen] = useState(false);
   const [modal, setModal] = useState<ModalState>({ open: false });
+
+  const [loading, setLoading] = useState(true);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetchAddresses();
+        if (!active) return;
+        if (res.addresses.length > 0) {
+          setAddresses(res.addresses);
+          if (res.defaultId) setDefaultId(res.defaultId);
+        }
+      } catch (err) {
+        if (!active) return;
+        setFeedback({
+          type: "error",
+          text: err instanceof Error ? err.message : "Could not load addresses from server.",
+        });
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const defaultAddress = addresses.find((a) => a.id === defaultId);
   const saved = addresses.filter((a) => a.id !== defaultId);
   const billingAddress = billingId && billingId !== defaultId ? addresses.find((a) => a.id === billingId) : undefined;
 
-  const handleSave = (values: AddressFormValues) => {
+  const handleSave = async (values: AddressFormValues) => {
     const editing = modal.open ? modal.address : undefined;
-    const id = editing?.id ?? `addr-${Date.now()}`;
     const country = getCountry(values.countryCode);
-    const next: Address = {
-      id,
-      fullName: values.fullName.trim(),
-      countryCode: values.countryCode,
-      street: values.street.trim(),
-      apartment: values.apartment.trim() || undefined,
-      city: values.city.trim(),
-      state: values.state.trim(),
-      postalCode: values.postalCode.trim(),
-      phone: `${country.dial} ${values.phoneLocal.trim()}`,
-      shipping: editing?.shipping ?? "standard",
-      billingSameAsDelivery: values.billingSame,
-    };
-    setAddresses((prev) => (editing ? prev.map((a) => (a.id === id ? next : a)) : [...prev, next]));
-    if (values.setDefault) setDefaultId(id);
+
+    if (editing) {
+      const { address: updated, message } = await updateAddress(editing.id, values);
+      const normalized: Address = {
+        ...updated,
+        id: updated.id || editing.id,
+        shipping: editing.shipping ?? "standard",
+        phone: updated.phone || `${country.dial} ${values.phoneLocal.trim()}`,
+      };
+      setAddresses((prev) => prev.map((a) => (a.id === editing.id ? normalized : a)));
+      if (values.setDefault) setDefaultId(normalized.id);
+      setFeedback({ type: "success", text: message });
+    } else {
+      const { address: created, message } = await createAddress(values);
+      const normalized: Address = {
+        ...created,
+        shipping: "standard",
+        phone: created.phone || `${country.dial} ${values.phoneLocal.trim()}`,
+      };
+      setAddresses((prev) => [...prev, normalized]);
+      if (values.setDefault) setDefaultId(normalized.id);
+      setFeedback({ type: "success", text: message });
+    }
+
     setModal({ open: false });
   };
 
-  const handleRemove = (id: string) => {
-    setAddresses((prev) => prev.filter((a) => a.id !== id));
-    if (billingId === id) setBillingId(null);
+  const handleRemove = async (id: string) => {
+    setRemovingId(id);
+    setFeedback(null);
+    try {
+      const { message } = await deleteAddress(id);
+      setAddresses((prev) => prev.filter((a) => a.id !== id));
+      if (billingId === id) setBillingId(null);
+      setFeedback({ type: "success", text: message });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to remove address.",
+      });
+    } finally {
+      setRemovingId(null);
+    }
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex">
+      {feedback && (
+        <div
+          role="status"
+          className={`flex items-center justify-between rounded-xl border px-4 py-3 text-xs ${
+            feedback.type === "success"
+              ? "border-emerald-700/30 bg-emerald-50 text-emerald-900"
+              : "border-[#B3261E]/40 bg-[#B3261E]/10 text-[#B3261E]"
+          }`}
+        >
+          <span>{feedback.text}</span>
+          <button type="button" onClick={() => setFeedback(null)} className="ml-3 font-medium underline">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between gap-4">
+        {loading && <span className="text-xs text-muted">Loading addresses...</span>}
         <button type="button" onClick={() => setModal({ open: true })}
           className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-md bg-ink px-6 text-sm font-medium text-white hover:bg-ink/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink lg:ml-auto lg:w-auto">
           <PlusIcon width={16} height={16} /> Add New Address
@@ -78,7 +146,7 @@ export function AddressesView({ initial = INITIAL_ADDRESSES, initialDefaultId = 
             <AddressCard key={a.id} address={a}
               onEdit={() => setModal({ open: true, address: a })}
               onSetDefault={() => setDefaultId(a.id)}
-              onRemove={() => handleRemove(a.id)} />
+              onRemove={removingId === a.id ? undefined : () => handleRemove(a.id)} />
           ))
         )}
       </section>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import type { ChipKey, ObjKey, Prefs } from "./types";
 import {
   COUNTRIES, CURRENCIES, GEMSTONES, INITIAL_PREFS, INTERESTS, LANGUAGES, MATERIALS, NECKLACE_LENGTHS, RING_SIZES, STYLES,
@@ -10,6 +10,7 @@ import { ChipGroup, INPUT, SelectField, Section, Switch } from "./controls";
 import {
   ArrowRightIcon, BellIcon, CartIcon, GemIcon, GlobeIcon, InfoIcon, PencilIcon, RefreshIcon, ShieldIcon, SparkleIcon, TruckIcon, UserIcon,
 } from "./icons";
+import { fetchProfileAndPreferences, saveProfileAndPreferences } from "@/lib/api/profile";
 
 const BTN =
   "inline-flex h-12 w-full items-center justify-center rounded-md border px-5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50";
@@ -23,29 +24,69 @@ export function ProfilePreferencesView({ initial = INITIAL_PREFS }: { initial?: 
   const [saved, setSaved] = useState<Prefs>(initial);
   const [draft, setDraft] = useState<Prefs>(initial);
   const [editing, setEditing] = useState(false);
-  const [notice, setNotice] = useState(false);
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const remote = await fetchProfileAndPreferences(initial);
+        if (!active) return;
+        setSaved(remote);
+        setDraft(remote);
+      } catch (err) {
+        if (!active) return;
+        setFeedback({
+          type: "error",
+          text: err instanceof Error ? err.message : "Could not load profile from server.",
+        });
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [initial]);
 
   const dirty = useMemo(() => JSON.stringify(saved) !== JSON.stringify(draft), [saved, draft]);
 
   const patch = <K extends ObjKey>(key: K, value: Partial<Prefs[K]>) => {
     setDraft((d) => ({ ...d, [key]: { ...d[key], ...value } }) as Prefs);
-    setNotice(false);
+    setFeedback(null);
   };
   const toggleChip = (key: ChipKey, value: string) => {
     setDraft((d) => ({ ...d, [key]: d[key].includes(value) ? d[key].filter((x) => x !== value) : [...d[key], value] }));
-    setNotice(false);
+    setFeedback(null);
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaved(draft);
-    setEditing(false);
-    setNotice(true);
+    if (saving || !dirty) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const { message } = await saveProfileAndPreferences(draft);
+      setSaved(draft);
+      setEditing(false);
+      setFeedback({ type: "success", text: message });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to save changes.",
+      });
+    } finally {
+      setSaving(false);
+    }
   };
+
   const handleDiscard = () => {
     setDraft(saved);
     setEditing(false);
-    setNotice(false);
+    setFeedback(null);
   };
 
   const { profile, region, personal, comms, shopping } = draft;
@@ -54,6 +95,10 @@ export function ProfilePreferencesView({ initial = INITIAL_PREFS }: { initial?: 
 
   return (
     <div className="space-y-6">
+      {loading && (
+        <p role="status" className="text-xs text-muted">Loading profile preferences...</p>
+      )}
+
       <form onSubmit={handleSave} noValidate>
         <div className="flex flex-col gap-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6">
           <div className="contents lg:flex lg:flex-col lg:gap-6">
@@ -157,10 +202,25 @@ export function ProfilePreferencesView({ initial = INITIAL_PREFS }: { initial?: 
 
             <div className="order-8 space-y-3 pt-1 lg:order-none">
               <div className="grid gap-3 sm:grid-cols-2">
-                <button type="submit" disabled={!dirty} className={`${BTN} border-ink bg-ink text-white hover:bg-ink/85`}>Save Changes</button>
-                <button type="button" onClick={handleDiscard} disabled={!dirty} className={`${BTN} border-ink/80 bg-white text-ink hover:bg-sand`}>Discard Changes</button>
+                <button type="submit" disabled={!dirty || saving} className={`${BTN} border-ink bg-ink text-white hover:bg-ink/85`}>
+                  {saving ? "Saving..." : "Save Changes"}
+                </button>
+                <button type="button" onClick={handleDiscard} disabled={!dirty || saving} className={`${BTN} border-ink/80 bg-white text-ink hover:bg-sand`}>
+                  Discard Changes
+                </button>
               </div>
-              <p role="status" className="min-h-5 text-center text-xs text-muted">{notice ? "Your changes have been saved." : ""}</p>
+              <p
+                role="status"
+                className={`min-h-5 text-center text-xs ${
+                  feedback?.type === "error"
+                    ? "text-[#B3261E]"
+                    : feedback?.type === "success"
+                      ? "text-emerald-800"
+                      : "text-muted"
+                }`}
+              >
+                {feedback ? feedback.text : ""}
+              </p>
             </div>
           </div>
         </div>

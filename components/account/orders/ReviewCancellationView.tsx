@@ -7,14 +7,15 @@ import type { CancelItem, CancelOrder } from "./cancel-data";
 import { ArrowRightIcon, CardIcon, CheckIcon } from "./details-icons";
 import { ChevronDownIcon } from "./track-icons";
 import { ClockIcon, HeadsetIcon, InfoIcon, LeafIcon, LockIcon } from "./cancel-icons";
+import { submitOrderCancellation } from "@/lib/api/orders";
 
 const money = (n: number, c: string) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: c, maximumFractionDigits: 0 }).format(n);
 
 const BOX = "rounded-xl border border-line bg-white/70";
 const BTN =
-  "inline-flex h-12 items-center justify-center gap-2 rounded-md border px-5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
-const BTN_DARK = `${BTN} border-ink bg-ink text-white hover:bg-ink/85 disabled:opacity-60`;
+  "inline-flex h-12 items-center justify-center gap-2 rounded-md border px-5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50";
+const BTN_DARK = `${BTN} border-ink bg-ink text-white hover:bg-ink/85`;
 const BTN_LIGHT = `${BTN} border-ink/80 bg-white text-ink hover:bg-sand`;
 
 function Panel({ title, defaultOpen = true, className = "", children }: { title: string; defaultOpen?: boolean; className?: string; children: ReactNode }) {
@@ -69,14 +70,35 @@ interface Props {
 
 export function ReviewCancellationView({ order, items, reasonLabel, note, backHref }: Props) {
   const router = useRouter();
-  const [status, setStatus] = useState<"idle" | "submitting">("idle");
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
   const c = order.currency;
   const refund = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
 
   const handleConfirm = async () => {
-    setStatus("submitting");
-    await new Promise((r) => setTimeout(r, 600));
-    router.push(`/account/orders/${order.id}/cancel/status?items=${items.map((i) => i.id).join(",")}`);
+    if (submitting) return;
+    setSubmitting(true);
+    setFeedback(null);
+
+    const payload = {
+      items: items.map((i) => i.id),
+      reason: reasonLabel,
+      ...(note.trim() ? { note: note.trim() } : {}),
+    };
+
+    try {
+      const res = await submitOrderCancellation(order.id, payload);
+      setFeedback({ type: "success", text: res.message });
+      router.push(`/account/orders/${order.id}/cancel/status?items=${items.map((i) => i.id).join(",")}`);
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not confirm cancellation request.",
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -208,15 +230,28 @@ export function ReviewCancellationView({ order, items, reasonLabel, note, backHr
               </ol>
             </section>
 
-                          <div className="flex flex-wrap items-center gap-3 lg:flex-nowrap">
-                <button type="button" onClick={handleConfirm} disabled={status === "submitting"}
-                  className={`${BTN_DARK} min-w-[200px] flex-[1.6]`}>
-                  {status === "submitting" ? "Submitting…" : "Confirm Cancellation"}
-                </button>
-                <Link href={backHref} className={`${BTN_LIGHT} min-w-[110px] flex-1`}>Back</Link>
-                <Link href={`/account/orders/${order.id}`}
-                  className="w-full text-center text-sm text-ink underline underline-offset-2 lg:w-auto">Keep Order</Link>
+            {feedback && (
+              <div
+                role="status"
+                className={`rounded-xl border px-4 py-3 text-xs ${
+                  feedback.type === "success"
+                    ? "border-emerald-700/30 bg-emerald-50 text-emerald-900"
+                    : "border-[#B3261E]/40 bg-[#B3261E]/10 text-[#B3261E]"
+                }`}
+              >
+                {feedback.text}
               </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3 lg:flex-nowrap">
+              <button type="button" onClick={handleConfirm} disabled={submitting}
+                className={`${BTN_DARK} min-w-[200px] flex-[1.6]`}>
+                {submitting ? "Submitting…" : "Confirm Cancellation"}
+              </button>
+              <Link href={backHref} className={`${BTN_LIGHT} min-w-[110px] flex-1`}>Back</Link>
+              <Link href={`/account/orders/${order.id}`}
+                className="w-full text-center text-sm text-ink underline underline-offset-2 lg:w-auto">Keep Order</Link>
+            </div>
           </div>
 
           <aside className="hidden space-y-4 lg:block">

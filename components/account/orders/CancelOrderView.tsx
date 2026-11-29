@@ -7,13 +7,14 @@ import { REASONS, type CancelItem, type CancelOrder } from "./cancel-data";
 import { ArrowRightIcon, CardIcon, CheckIcon } from "./details-icons";
 import { ChevronDownIcon } from "./track-icons";
 import { ClockIcon, HeadsetIcon, InfoIcon } from "./cancel-icons";
+import { submitOrderCancellation } from "@/lib/api/orders";
 
 const money = (n: number, c: string) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: c, maximumFractionDigits: 0 }).format(n);
 
 const BOX = "rounded-xl border border-line bg-white/70 p-4 sm:p-5";
 const BTN =
-  "inline-flex h-12 w-full items-center justify-center gap-2 rounded-md border px-4 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink";
+  "inline-flex h-12 w-full items-center justify-center gap-2 rounded-md border px-4 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50";
 const BTN_DARK = `${BTN} border-ink bg-ink text-white hover:bg-ink/85`;
 const BTN_LIGHT = `${BTN} border-ink/80 bg-white text-ink hover:bg-sand`;
 
@@ -147,34 +148,62 @@ export function CancelOrderView({ order, initial }: { order: CancelOrder; initia
   const [reason, setReason] = useState(initial?.reason ?? "");
   const [details, setDetails] = useState(initial?.note ?? "");
   const [reasonOpen, setReasonOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const allEligibleSelected = eligibleIds.length > 0 && eligibleIds.every((id) => selected.has(id));
 
-  const toggle = (id: string) =>
+  const toggle = (id: string) => {
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id); else next.add(id);
       return next;
     });
+    setFeedback(null);
+  };
 
-  const toggleAll = (on: boolean) =>
+  const toggleAll = (on: boolean) => {
     setSelected((prev) => {
       const next = new Set(prev);
       eligibleIds.forEach((id) => (on ? next.add(id) : next.delete(id)));
       return next;
     });
+    setFeedback(null);
+  };
 
-  const handleContinue = () => {
-    if (selected.size === 0) return setError("Please select at least one item to cancel.");
+  const handleContinue = async () => {
+    if (submitting) return;
+    if (selected.size === 0) {
+      return setFeedback({ type: "error", text: "Please select at least one item to cancel." });
+    }
     if (!reason) {
       setReasonOpen(true);
-      return setError("Please choose a reason for cancellation.");
+      return setFeedback({ type: "error", text: "Please choose a reason for cancellation." });
     }
-    setError(null);
-    const params = new URLSearchParams({ items: [...selected].join(","), reason });
-    if (details.trim()) params.set("note", details.trim());
-    router.push(`/account/orders/${order.id}/cancel/review?${params.toString()}`);
+
+    setSubmitting(true);
+    setFeedback(null);
+
+    const payload = {
+      items: [...selected],
+      reason,
+      ...(details.trim() ? { note: details.trim() } : {}),
+    };
+
+    try {
+      const res = await submitOrderCancellation(order.id, payload);
+      setFeedback({ type: "success", text: res.message });
+      const params = new URLSearchParams({ items: payload.items.join(","), reason: payload.reason });
+      if (payload.note) params.set("note", payload.note);
+      router.push(`/account/orders/${order.id}/cancel/review?${params.toString()}`);
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not submit cancellation request.",
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -215,75 +244,88 @@ export function CancelOrderView({ order, initial }: { order: CancelOrder; initia
             </div>
 
             <>
-                <section aria-labelledby="items-title">
-                  <h2 id="items-title" className="font-serif text-lg text-ink">Select item(s) to cancel</h2>
-                  <div className="mt-3">
-                    <Checkbox checked={allEligibleSelected} onChange={toggleAll} label="Select all eligible items" />
-                  </div>
-                  <ul className="mt-2 divide-y divide-line">
-                    {order.items.map((it) => (
-                      <li key={it.id} className="flex items-center gap-3 py-4 sm:gap-4">
-                        <Checkbox checked={selected.has(it.id)} onChange={() => toggle(it.id)} srLabel={`Select ${it.brand} ${it.name}`} />
-                        <div className="size-16 shrink-0 overflow-hidden rounded-lg bg-sand sm:size-[72px]">
-                          <img src={it.image} alt={`${it.brand} ${it.name}`} className="size-full object-cover" loading="lazy" />
+              <section aria-labelledby="items-title">
+                <h2 id="items-title" className="font-serif text-lg text-ink">Select item(s) to cancel</h2>
+                <div className="mt-3">
+                  <Checkbox checked={allEligibleSelected} onChange={toggleAll} label="Select all eligible items" />
+                </div>
+                <ul className="mt-2 divide-y divide-line">
+                  {order.items.map((it) => (
+                    <li key={it.id} className="flex items-center gap-3 py-4 sm:gap-4">
+                      <Checkbox checked={selected.has(it.id)} onChange={() => toggle(it.id)} srLabel={`Select ${it.brand} ${it.name}`} />
+                      <div className="size-16 shrink-0 overflow-hidden rounded-lg bg-sand sm:size-[72px]">
+                        <img src={it.image} alt={`${it.brand} ${it.name}`} className="size-full object-cover" loading="lazy" />
+                      </div>
+                      <div className="min-w-0 flex-1 text-xs leading-snug">
+                        <p className="font-serif text-[13px] text-muted">{it.brand}</p>
+                        <p className="font-serif text-base text-ink sm:text-lg">{it.name}</p>
+                        <p className="text-muted">{it.variant}</p>
+                        <p className="mt-1 text-sm font-semibold text-ink sm:hidden">{money(it.price, order.currency)}</p>
+                        <div className="mt-2 lg:hidden"><EligibilityTag kind={it.eligibility} /></div>
+                      </div>
+                      <div className="hidden shrink-0 flex-col items-end gap-2 sm:flex">
+                        <div className="flex items-baseline gap-6">
+                          <span className="text-xs text-muted">Qty: {it.quantity}</span>
+                          <span className="text-base font-semibold text-ink">{money(it.price, order.currency)}</span>
                         </div>
-                        <div className="min-w-0 flex-1 text-xs leading-snug">
-                          <p className="font-serif text-[13px] text-muted">{it.brand}</p>
-                          <p className="font-serif text-base text-ink sm:text-lg">{it.name}</p>
-                          <p className="text-muted">{it.variant}</p>
-                          <p className="mt-1 text-sm font-semibold text-ink sm:hidden">{money(it.price, order.currency)}</p>
-                          <div className="mt-2 lg:hidden"><EligibilityTag kind={it.eligibility} /></div>
-                        </div>
-                        <div className="hidden shrink-0 flex-col items-end gap-2 sm:flex">
-                          <div className="flex items-baseline gap-6">
-                            <span className="text-xs text-muted">Qty: {it.quantity}</span>
-                            <span className="text-base font-semibold text-ink">{money(it.price, order.currency)}</span>
-                          </div>
-                          <div className="hidden lg:block"><EligibilityTag kind={it.eligibility} /></div>
-                        </div>
-                      </li>
+                        <div className="hidden lg:block"><EligibilityTag kind={it.eligibility} /></div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+
+              <Panel title="Reason for cancellation" open={reasonOpen} onOpenChange={setReasonOpen}
+                className="border-t border-line lg:border-0">
+                <fieldset>
+                  <legend className="sr-only">Reason for cancellation</legend>
+                  <div className="grid gap-3 sm:grid-flow-col sm:grid-rows-3 sm:gap-x-10">
+                    {REASONS.map((r) => (
+                      <Radio key={r.id} value={r.id} label={r.label} checked={reason === r.id} onChange={() => { setReason(r.id); setFeedback(null); }} />
                     ))}
-                  </ul>
-                </section>
-
-                <Panel title="Reason for cancellation" open={reasonOpen} onOpenChange={setReasonOpen}
-                  className="border-t border-line lg:border-0">
-                  <fieldset>
-                    <legend className="sr-only">Reason for cancellation</legend>
-                    <div className="grid gap-3 sm:grid-flow-col sm:grid-rows-3 sm:gap-x-10">
-                      {REASONS.map((r) => (
-                        <Radio key={r.id} value={r.id} label={r.label} checked={reason === r.id} onChange={() => setReason(r.id)} />
-                      ))}
-                    </div>
-                  </fieldset>
-                  <textarea rows={2} value={details} onChange={(e) => setDetails(e.target.value)}
-                    aria-label="Tell us more (optional)" placeholder="Tell us more (optional)"
-                    className="mt-4 w-full resize-none rounded-lg border border-line bg-white px-3 py-2.5 text-sm text-ink placeholder:text-muted focus:border-ink focus:outline-none sm:ml-auto sm:block sm:w-[calc(50%-1.25rem)]" />
-                </Panel>
-
-                <div className="lg:hidden">
-                  <Panel title="Order Summary" className="border-t border-line"><SummaryBody order={order} /></Panel>
-                  <Panel title="Refund & Payment Information" className="border-y border-line"><RefundBody order={order} /></Panel>
-                </div>
-
-                <div className="flex gap-3 rounded-xl bg-sand/80 p-4 text-xs leading-relaxed text-muted">
-                  <InfoIcon width={22} height={22} className="mt-0.5 shrink-0 text-ink" />
-                  <div>
-                    <p className="text-sm font-semibold text-ink">Please note</p>
-                    <p>
-                      Submitting a cancellation request does not guarantee immediate cancellation, especially if your order has
-                      already entered the fulfillment process. We&rsquo;ll review your request and notify you of the outcome by email.
-                    </p>
                   </div>
-                </div>
+                </fieldset>
+                <textarea rows={2} value={details} onChange={(e) => { setDetails(e.target.value); setFeedback(null); }}
+                  aria-label="Tell us more (optional)" placeholder="Tell us more (optional)"
+                  className="mt-4 w-full resize-none rounded-lg border border-line bg-white px-3 py-2.5 text-sm text-ink placeholder:text-muted focus:border-ink focus:outline-none sm:ml-auto sm:block sm:w-[calc(50%-1.25rem)]" />
+              </Panel>
 
-                {error && <p role="alert" className="text-sm text-[#9C2C48]">{error}</p>}
+              <div className="lg:hidden">
+                <Panel title="Order Summary" className="border-t border-line"><SummaryBody order={order} /></Panel>
+                <Panel title="Refund & Payment Information" className="border-y border-line"><RefundBody order={order} /></Panel>
+              </div>
 
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <button type="submit" className={BTN_DARK}>Continue</button>
-                  <Link href={`/account/orders/${order.id}`} className={BTN_LIGHT}>Keep Order</Link>
+              <div className="flex gap-3 rounded-xl bg-sand/80 p-4 text-xs leading-relaxed text-muted">
+                <InfoIcon width={22} height={22} className="mt-0.5 shrink-0 text-ink" />
+                <div>
+                  <p className="text-sm font-semibold text-ink">Please note</p>
+                  <p>
+                    Submitting a cancellation request does not guarantee immediate cancellation, especially if your order has
+                    already entered the fulfillment process. We&rsquo;ll review your request and notify you of the outcome by email.
+                  </p>
                 </div>
-              </>
+              </div>
+
+              {feedback && (
+                <div
+                  role="status"
+                  className={`rounded-xl border px-4 py-3 text-xs ${
+                    feedback.type === "success"
+                      ? "border-emerald-700/30 bg-emerald-50 text-emerald-900"
+                      : "border-[#B3261E]/40 bg-[#B3261E]/10 text-[#B3261E]"
+                  }`}
+                >
+                  {feedback.text}
+                </div>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <button type="submit" disabled={submitting} className={BTN_DARK}>
+                  {submitting ? "Submitting..." : "Continue"}
+                </button>
+                <Link href={`/account/orders/${order.id}`} className={BTN_LIGHT}>Keep Order</Link>
+              </div>
+            </>
           </form>
 
           <aside className="hidden space-y-4 lg:block">

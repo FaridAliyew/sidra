@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { CancelItem, CancelOrder } from "./cancel-data";
 import type { CancellationStatus } from "./cancellation-status-data";
 import { ArrowRightIcon, CardIcon, CheckIcon } from "./details-icons";
 import { CalendarIcon, CheckCircleIcon, ClockIcon, HeadsetIcon, XCircleIcon } from "./cancel-icons";
 import { Panel } from "./FlowPanel";
+import { fetchCancellationStatus } from "@/lib/api/orders";
 
 const money = (n: number, c: string) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: c, maximumFractionDigits: 0 }).format(n);
@@ -89,7 +90,35 @@ interface Props {
   status: CancellationStatus;
 }
 
-export function CancellationRequestedView({ order, items, status }: Props) {
+export function CancellationRequestedView({ order, items, status: initialStatus }: Props) {
+  const [status, setStatus] = useState<CancellationStatus>(initialStatus);
+  const [loading, setLoading] = useState(true);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setStatus(initialStatus);
+    (async () => {
+      try {
+        const res = await fetchCancellationStatus(order.id, initialStatus);
+        if (!active) return;
+        setStatus(res.status);
+        setFeedback({ type: "success", text: res.message });
+      } catch (err) {
+        if (!active) return;
+        setFeedback({
+          type: "error",
+          text: err instanceof Error ? err.message : "Could not refresh cancellation status.",
+        });
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [order.id, initialStatus]);
+
   const refund = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
 
   const crumbs: { label: string; href?: string; cls: string }[] = [
@@ -139,6 +168,26 @@ export function CancellationRequestedView({ order, items, status }: Props) {
       <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-6 lg:px-8">
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
           <div className="space-y-5 lg:rounded-xl lg:border lg:border-line lg:bg-white/60 lg:p-6">
+            {loading && (
+              <p role="status" className="text-xs text-muted">Loading cancellation status...</p>
+            )}
+
+            {feedback && !loading && (
+              <div
+                role="status"
+                className={`flex items-center justify-between rounded-xl border px-4 py-3 text-xs ${
+                  feedback.type === "success"
+                    ? "border-emerald-700/30 bg-emerald-50 text-emerald-900"
+                    : "border-[#B3261E]/40 bg-[#B3261E]/10 text-[#B3261E]"
+                }`}
+              >
+                <span>{feedback.text}</span>
+                <button type="button" onClick={() => setFeedback(null)} className="ml-3 font-medium underline">
+                  Dismiss
+                </button>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-sand/70 px-4 py-3 sm:px-5">
               <div>
                 <p className="font-serif text-lg text-ink">Order #{order.id}</p>

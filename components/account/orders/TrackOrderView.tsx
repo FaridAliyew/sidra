@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import type { TrackEvent, TrackingView } from "./track-data";
 import { BoxIcon, CardIcon, ChatIcon, CheckIcon, ArrowRightIcon, MastercardIcon, PinIcon, TruckIcon } from "./details-icons";
 import { ArrowLeftIcon, ChevronDownIcon, ExternalLinkIcon, FedExLogo, GemIcon, RefreshIcon, ShieldIcon } from "./track-icons";
+import { fetchTrackingByOrderId } from "@/lib/api/orders";
 
 const money = (n: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
@@ -83,7 +84,7 @@ function History({ events }: { events: TrackEvent[] }) {
       <h3 id="history-title" className="font-serif text-lg text-ink">Tracking History</h3>
       <ol className="mt-4">
         {events.map((e, i) => (
-          <li key={e.title} className="relative pb-6 pl-10 last:pb-0">
+          <li key={`${e.title}-${i}`} className="relative pb-6 pl-10 last:pb-0">
             {i < events.length - 1 && <span aria-hidden className="absolute bottom-0 left-3 top-7 w-px bg-[#D9BFA3]" />}
             <span aria-hidden className={`absolute left-0 top-0 grid size-6 place-items-center rounded-full border ${e.done ? "border-[#D9BFA3] bg-sand text-ink" : "border-line bg-white"}`}>
               {e.done && <CheckIcon width={13} height={13} />}
@@ -128,7 +129,35 @@ function TrustBar() {
   );
 }
 
-export function TrackOrderView({ data }: { data: TrackingView }) {
+export function TrackOrderView({ data: initialData }: { data: TrackingView }) {
+  const [data, setData] = useState<TrackingView>(initialData);
+  const [loading, setLoading] = useState(true);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setData(initialData);
+    (async () => {
+      try {
+        const res = await fetchTrackingByOrderId(initialData.order.id, initialData);
+        if (!active) return;
+        setData(res.tracking);
+        setFeedback({ type: "success", text: res.message });
+      } catch (err) {
+        if (!active) return;
+        setFeedback({
+          type: "error",
+          text: err instanceof Error ? err.message : "Could not load tracking details from server.",
+        });
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [initialData]);
+
   const { order, steps, currentStep, events, carrier } = data;
   const s = order.summary;
 
@@ -148,6 +177,26 @@ export function TrackOrderView({ data }: { data: TrackingView }) {
       </section>
 
       <div className="mx-auto w-full max-w-[1280px] space-y-4 px-4 py-6 sm:px-6 lg:space-y-5 lg:px-8">
+        {loading && (
+          <p role="status" className="text-xs text-muted">Loading tracking details...</p>
+        )}
+
+        {feedback && !loading && (
+          <div
+            role="status"
+            className={`flex items-center justify-between rounded-xl border px-4 py-3 text-xs ${
+              feedback.type === "success"
+                ? "border-emerald-700/30 bg-emerald-50 text-emerald-900"
+                : "border-[#B3261E]/40 bg-[#B3261E]/10 text-[#B3261E]"
+            }`}
+          >
+            <span>{feedback.text}</span>
+            <button type="button" onClick={() => setFeedback(null)} className="ml-3 font-medium underline">
+              Dismiss
+            </button>
+          </div>
+        )}
+
         <Progress steps={steps} current={currentStep} />
 
         <section aria-labelledby="status-title" className="rounded-xl bg-sand/70 px-4 py-5 sm:px-6 lg:py-6">
