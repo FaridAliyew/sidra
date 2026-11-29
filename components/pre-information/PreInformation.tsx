@@ -45,6 +45,26 @@ type LegalTermsResponse = {
 
 const steps = ["Sepet", "Teslimat", "Ödeme", "Onay"];
 
+function getAuthToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const directToken =
+      localStorage.getItem("accessToken") ||
+      localStorage.getItem("token") ||
+      localStorage.getItem("sidra_token");
+    if (directToken) return directToken;
+
+    const currentUserRaw = localStorage.getItem("sidra_current_user");
+    if (currentUserRaw) {
+      const parsed = JSON.parse(currentUserRaw);
+      return parsed?.token || parsed?.accessToken || null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 function Stepper({ current }: { current: number }) {
   return (
     <ol className="flex w-full max-w-xs items-start lg:w-[300px] lg:max-w-none" aria-label="Sipariş adımları">
@@ -111,6 +131,7 @@ export function PreInformation() {
   const [agreed, setAgreed] = useState(false);
   const [legalData, setLegalData] = useState<LegalTermsResponse | null>(null);
   const [loadingLegal, setLoadingLegal] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [confirmMessage, setConfirmMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -145,9 +166,50 @@ export function PreInformation() {
     ...(legalData?.terms ?? []),
   ].filter((item) => item?.title || item?.body);
 
-  const handleConfirm = () => {
-    if (!agreed) return;
-    setConfirmMessage("Ön bilgilendirme ve mesafeli satış sözleşmesi onaylandı. Ödeme adımına yönlendiriliyorsunuz...");
+  const handleConfirm = async () => {
+    if (!agreed || submitting) return;
+    setSubmitting(true);
+
+    const token = getAuthToken();
+    const version = legalData?.version || "1.0";
+
+    if (token) {
+      try {
+        await Promise.allSettled([
+          fetch(`${API_BASE_URL}/agreements/acceptances`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              documentCode: "TERMS_AND_CONDITIONS",
+              documentVersion: version,
+            }),
+          }),
+          fetch(`${API_BASE_URL}/agreements/acceptances`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              documentCode: "PRIVACY_POLICY",
+              documentVersion: version,
+            }),
+          }),
+        ]);
+      } catch {
+        // Şəbəkə xətası olarsa istifadəçinin sifariş axını bloklanmır
+      }
+    }
+
+    setSubmitting(false);
+    setConfirmMessage(
+      "Ön bilgilendirme ve mesafeli satış sözleşmesi onaylandı. Ödeme adımına yönlendiriliyorsunuz..."
+    );
   };
 
   return (
@@ -323,6 +385,7 @@ export function PreInformation() {
             <input
               type="checkbox"
               checked={agreed}
+              disabled={submitting}
               onChange={(e) => {
                 setAgreed(e.target.checked);
                 if (!e.target.checked) setConfirmMessage(null);
@@ -357,12 +420,19 @@ export function PreInformation() {
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <button
               type="button"
-              aria-disabled={!agreed}
+              disabled={!agreed || submitting}
+              aria-disabled={!agreed || submitting}
               onClick={handleConfirm}
-              className="order-1 inline-flex h-16 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-sm font-medium text-white transition-colors hover:bg-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 focus-visible:ring-offset-2 aria-disabled:cursor-not-allowed aria-disabled:bg-stone-400 aria-disabled:hover:bg-stone-400 sm:h-[4.5rem] lg:order-2 lg:h-12 lg:w-auto lg:min-w-88"
+              className="order-1 inline-flex h-16 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-sm font-medium text-white transition-colors hover:bg-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-stone-400 disabled:hover:bg-stone-400 aria-disabled:cursor-not-allowed aria-disabled:bg-stone-400 aria-disabled:hover:bg-stone-400 sm:h-[4.5rem] lg:order-2 lg:h-12 lg:w-auto lg:min-w-88"
             >
-              Siparişi Onayla ve Öde <span className="opacity-90">{order.total}</span>
-              <ArrowRightIcon className="h-4 w-4" />
+              {submitting ? (
+                "Onaylanıyor..."
+              ) : (
+                <>
+                  Siparişi Onayla ve Öde <span className="opacity-90">{order.total}</span>
+                  <ArrowRightIcon className="h-4 w-4" />
+                </>
+              )}
             </button>
 
             <Link href="/odeme" className={`${btnOutline} order-2 hidden lg:order-1 lg:inline-flex`}>

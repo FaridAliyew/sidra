@@ -23,6 +23,29 @@ import ring1 from "@/app/images/ring1.png";
 import ring3 from "@/app/images/ring3.png";
 import pearis from "@/app/images/pearis.png";
 
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "https://user-api.sidra.gold/api/v1";
+
+function getAuthToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const directToken =
+      localStorage.getItem("accessToken") ||
+      localStorage.getItem("token") ||
+      localStorage.getItem("sidra_token");
+    if (directToken) return directToken;
+
+    const currentUserRaw = localStorage.getItem("sidra_current_user");
+    if (currentUserRaw) {
+      const parsed = JSON.parse(currentUserRaw);
+      return parsed?.token || parsed?.accessToken || null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 /* ------------------------------------------------------------------ */
 /* Inline Helper Icons                                                 */
 /* ------------------------------------------------------------------ */
@@ -211,6 +234,11 @@ export function ReviewPage() {
   const [address, setAddress] = useState<AddressData>(DEFAULT_ADDRESS);
   const [payment, setPayment] = useState<PaymentData>(DEFAULT_PAYMENT);
   const [agreed, setAgreed] = useState(false);
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+  const [orderNotice, setOrderNotice] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   // Persisted seller data from delivery page
   const [persistedSellers, setPersistedSellers] = useState<any[] | null>(null);
@@ -313,7 +341,110 @@ export function ReviewPage() {
   }, 0);
 
   const totalSellerCount = sellerGroups.length;
-  const totalItemCount = sellerGroups.reduce((a, s) => a + s.items.reduce((b, it) => b + it.quantity, 0), 0);
+
+  const handleOrderAndPay = async () => {
+    if (!agreed || submittingOrder) return;
+    setSubmittingOrder(true);
+    setOrderNotice(null);
+
+    const token = getAuthToken();
+
+    try {
+      if (token) {
+        await Promise.allSettled([
+          fetch(`${API_BASE_URL}/agreements/acceptances`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              documentCode: "TERMS_AND_CONDITIONS",
+              documentVersion: "1.0",
+            }),
+          }),
+          fetch(`${API_BASE_URL}/agreements/acceptances`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              documentCode: "PRIVACY_POLICY",
+              documentVersion: "1.0",
+            }),
+          }),
+        ]);
+
+        const res = await fetch(`${API_BASE_URL}/orders`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            shippingAddress: address,
+            paymentMethod: {
+              method: payment.method || "card",
+              cardLast4: payment.cardLast4,
+              cardBrand: payment.cardBrand,
+            },
+            sellers: sellerGroups.map((s) => ({
+              sellerId: s.sellerId,
+              sellerName: s.sellerName,
+              shippingName: s.shippingName,
+              deliveryFee: s.deliveryFee,
+              itemsSubtotal: s.itemsSubtotal,
+              tax: s.tax,
+              discount: s.discount || 0,
+              items: s.items.map((it) => ({
+                id: it.id,
+                name: it.name,
+                price: it.price,
+                quantity: it.quantity,
+                sku: it.sku,
+              })),
+            })),
+            grandTotal,
+            currency: "USD",
+          }),
+        });
+
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(
+            data?.message || data?.error || "Sipariş oluşturulurken bir hata oluştu."
+          );
+        }
+
+        const createdOrderNo =
+          data?.orderNumber || data?.id || data?.data?.orderNumber;
+
+        setOrderNotice({
+          type: "success",
+          text: createdOrderNo
+            ? `Siparişiniz (#${createdOrderNo}) başarıyla oluşturuldu!`
+            : "Siparişiniz ve ödemeniz başarıyla tamamlandı!",
+        });
+      } else {
+        setOrderNotice({
+          type: "success",
+          text: "Siparişiniz onaylandı! Kalıcı sipariş kaydı için hesabınıza giriş yapmanız önerilir.",
+        });
+      }
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Sunucu ile bağlantı kurulamadı. Lütfen tekrar deneyin.";
+      setOrderNotice({ type: "error", text: msg });
+    } finally {
+      setSubmittingOrder(false);
+    }
+  };
 
   return (
     <>
@@ -343,7 +474,7 @@ export function ReviewPage() {
                   { label: "Cart", href: "/cart" },
                   { label: "Delivery", href: "/delivery" },
                   { label: "Payment", href: "/payment" },
-                ].map((step, i) => (
+                ].map((step) => (
                   <React.Fragment key={step.label}>
                     <div className="flex flex-col items-center">
                       <Link
@@ -404,7 +535,7 @@ export function ReviewPage() {
               {/* ====================================================== */}
               {/* SELLER BLOCKS                                          */}
               {/* ====================================================== */}
-              {sellerGroups.map((seller, sellerIdx) => (
+              {sellerGroups.map((seller) => (
                 <div
                   key={seller.sellerId}
                   className="rounded-2xl border border-line/80 bg-white overflow-hidden shadow-2xs"
@@ -581,7 +712,7 @@ export function ReviewPage() {
                               </div>
                             </div>
 
-                            {/* Quantity box centered vertically relative to card height, slightly smaller and refined */}
+                            {/* Quantity box centered vertically relative to card height */}
                             <div className="w-8 h-8 rounded-lg border border-line/70 bg-white shadow-2xs flex items-center justify-center font-medium text-[13px] text-ink shrink-0 self-center">
                               {item.quantity}
                             </div>
@@ -879,7 +1010,7 @@ export function ReviewPage() {
 
                 {sellerGroups.map((seller) => {
                   const sellerTotal = seller.itemsSubtotal + seller.deliveryFee + seller.tax - (seller.discount || 0);
-                  const isExpanded = expandedSummary[seller.sellerId] !== false; // default expanded
+                  const isExpanded = expandedSummary[seller.sellerId] !== false;
 
                   return (
                     <div key={seller.sellerId} className="border-b border-line/40 pb-3.5 last:border-b-0 last:pb-0">
@@ -1002,7 +1133,11 @@ export function ReviewPage() {
               <input
                 type="checkbox"
                 checked={agreed}
-                onChange={(e) => setAgreed(e.target.checked)}
+                disabled={submittingOrder}
+                onChange={(e) => {
+                  setAgreed(e.target.checked);
+                  if (!e.target.checked) setOrderNotice(null);
+                }}
                 className="mt-0.5 size-4 rounded border-line text-ink accent-ink focus:ring-ink shrink-0"
               />
               <span className="text-[12px] sm:text-[12.5px] text-ink-soft leading-relaxed">
@@ -1022,18 +1157,36 @@ export function ReviewPage() {
             <div className="w-full lg:w-auto shrink-0">
               <button
                 type="button"
-                disabled={!agreed}
+                disabled={!agreed || submittingOrder}
+                onClick={handleOrderAndPay}
                 className={`w-full lg:w-auto rounded-full px-8 py-3.5 text-[14px] font-semibold shadow-md transition-all active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap ${
-                  agreed
+                  agreed && !submittingOrder
                     ? "bg-ink text-white hover:bg-neutral-800"
                     : "bg-[#d8d8d8] text-[#8e8e8e] cursor-not-allowed"
                 }`}
               >
-                <span>Order &amp; Pay ${grandTotal.toLocaleString()}</span>
-                <ArrowRightIcon width={14} height={14} />
+                <span>
+                  {submittingOrder
+                    ? "Processing Order..."
+                    : `Order & Pay $${grandTotal.toLocaleString()}`}
+                </span>
+                {!submittingOrder && <ArrowRightIcon width={14} height={14} />}
               </button>
             </div>
           </div>
+
+          {orderNotice && (
+            <div
+              role={orderNotice.type === "error" ? "alert" : "status"}
+              className={`mt-4 rounded-xl border px-4 py-3 text-[13px] ${
+                orderNotice.type === "error"
+                  ? "border-red-200 bg-red-50 text-red-700"
+                  : "border-emerald-200 bg-emerald-50 text-emerald-800"
+              }`}
+            >
+              {orderNotice.text}
+            </div>
+          )}
         </div>
       </main>
 
