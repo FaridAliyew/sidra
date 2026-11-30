@@ -16,11 +16,11 @@ import ring6 from "@/app/images/ring6.png";
 export type RingProduct = {
   id: string;
   name: string;
-  category: "Engagement Rings" | "Wedding Bands" | "Stackable Rings" | "Statement Rings" | "Fashion Rings";
-  material: "18K Gold" | "14K Gold" | "White Gold" | "Rose Gold" | "Platinum";
+  category: string;
+  material: string;
   materialDetail: string;
-  gemstone: "Diamond" | "Sapphire" | "Emerald" | "Ruby" | "Pearl" | "Other";
-  style: "Solitaire" | "Halo" | "Three Stone" | "Vintage" | "Minimal" | "Bold";
+  gemstone: string;
+  style: string;
   price: number;
   originalPrice?: number;
   discount?: string;
@@ -32,10 +32,11 @@ export type RingProduct = {
   inStock: boolean;
   readyToShip: boolean;
   sizes: number[];
-  image: StaticImageData;
-  gallery?: StaticImageData[];
+  image: StaticImageData | string;
+  gallery?: (StaticImageData | string)[];
   description?: string;
   detailsList?: string[];
+  gender?: string;
 };
 
 export const HERO_PILLS = [

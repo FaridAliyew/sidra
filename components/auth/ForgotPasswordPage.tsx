@@ -3,9 +3,11 @@
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { TopBar } from "../layout/TopBar";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
+import { forgotPasswordApi } from "@/lib/api/auth";
 import {
   MailIcon,
   ArrowLeftIcon,
@@ -22,10 +24,10 @@ import heroSecImg from "@/app/images/heroSecImg.jpeg";
 type FormState = "idle" | "success" | "rate_limited";
 
 export function ForgotPasswordPage() {
-  const [email, setEmail] = useState("");
+  const searchParams = useSearchParams();
+  const [email, setEmail] = useState(searchParams.get("email") || "");
   const [error, setError] = useState<string | null>(null);
   const [formState, setFormState] = useState<FormState>("idle");
-  const [requestCount, setRequestCount] = useState(0);
   const [countdown, setCountdown] = useState(60);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -51,7 +53,7 @@ export function ForgotPasswordPage() {
     return re.test(val.trim());
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!email.trim() || !validateEmail(email)) {
@@ -62,22 +64,21 @@ export function ForgotPasswordPage() {
     setError(null);
     setIsLoading(true);
 
-    // If submitted more than 2 times rapidly, demonstrate rate limiting state
-    if (requestCount >= 2) {
-      setTimeout(() => {
-        setIsLoading(false);
-        setFormState("rate_limited");
-        setCountdown(60);
-        setRequestCount(0);
-      }, 500);
+    const res = await forgotPasswordApi(email);
+    setIsLoading(false);
+
+    if (res.rateLimited) {
+      setFormState("rate_limited");
+      setCountdown(60);
       return;
     }
 
-    setTimeout(() => {
-      setIsLoading(false);
-      setFormState("success");
-      setRequestCount((prev) => prev + 1);
-    }, 600);
+    if (!res.success) {
+      setError(res.error || "Could not send password reset code.");
+      return;
+    }
+
+    setFormState("success");
   };
 
   return (
@@ -220,12 +221,20 @@ export function ForgotPasswordPage() {
                       </div>
                     </div>
 
-                    <Link
-                      href="/sign-in"
-                      className="w-full flex items-center justify-center rounded-lg bg-ink py-3 text-[14px] font-semibold text-white shadow-sm hover:bg-ink-soft active:scale-[0.99] transition-all cursor-pointer"
-                    >
-                      Back to Sign In
-                    </Link>
+                    <div className="space-y-2.5">
+                      <Link
+                        href={`/verify-email?email=${encodeURIComponent(email.trim())}&mode=reset`}
+                        className="w-full flex items-center justify-center rounded-lg bg-ink py-3 text-[14px] font-semibold text-white shadow-sm hover:bg-ink-soft active:scale-[0.99] transition-all cursor-pointer"
+                      >
+                        Enter Verification Code
+                      </Link>
+                      <Link
+                        href="/sign-in"
+                        className="w-full flex items-center justify-center rounded-lg border border-line bg-white py-2.5 text-[13px] font-semibold text-ink shadow-2xs hover:bg-cream-50 transition-colors"
+                      >
+                        Back to Sign In
+                      </Link>
+                    </div>
 
                     {/* Button to try again / reset form state */}
                     <button

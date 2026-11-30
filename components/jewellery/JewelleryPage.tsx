@@ -2,7 +2,7 @@
 
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRightIcon,
   ClaspIcon,
@@ -24,6 +24,7 @@ import {
 import { Footer } from "../layout/Footer";
 import { Header } from "../layout/Header";
 import { TopBar } from "../layout/TopBar";
+import { BookCareModal } from "./BookCareModal";
 
 import diamondsImage from "@/app/images/diamonds.png";
 import gemstonesImage from "@/app/images/gemstones.png";
@@ -40,6 +41,7 @@ type GuideItem = {
   title: string;
   subtitle: string;
   image: StaticImageData;
+  code: string;
 };
 
 const CARE_GUIDES: GuideItem[] = [
@@ -47,26 +49,31 @@ const CARE_GUIDES: GuideItem[] = [
     title: "Gold & Platinum",
     subtitle: "Care Guide",
     image: goldPlatinumImage,
-  },
-  {
-    title: "Sterling Silver",
-    subtitle: "Care Guide",
-    image: sterlingSilverImage,
+    code: "GOLD",
   },
   {
     title: "Diamonds",
     subtitle: "Care Guide",
     image: diamondsImage,
-  },
-  {
-    title: "Gemstones",
-    subtitle: "Care Guide",
-    image: gemstonesImage,
+    code: "DIAMOND",
   },
   {
     title: "Pearls",
     subtitle: "Care Guide",
     image: pearlsImage,
+    code: "PEARL",
+  },
+  {
+    title: "Sterling Silver",
+    subtitle: "Care Guide",
+    image: sterlingSilverImage,
+    code: "SILVER",
+  },
+  {
+    title: "Gemstones",
+    subtitle: "Care Guide",
+    image: gemstonesImage,
+    code: "GEMSTONE",
   },
 ];
 
@@ -134,26 +141,35 @@ const STORAGE_TIPS = [
   },
 ];
 
-const PROFESSIONAL_SERVICES = [
+const PROFESSIONAL_SERVICES: Array<{
+  title: string;
+  text: string;
+  icon: any;
+  key: "POLISHING" | "STONE_SETTING" | "SIZE_ADJUSTMENT" | "GENERAL_REPAIR";
+}> = [
   {
     title: "Professional cleaning",
     text: "Restore brilliance and remove buildup.",
     icon: SparkleIcon,
+    key: "POLISHING",
   },
   {
     title: "Inspection",
     text: "Check settings, clasps and overall condition.",
     icon: InspectIcon,
+    key: "STONE_SETTING",
   },
   {
     title: "Polishing & repair",
     text: "Bring back the original shine.",
     icon: PolishIcon,
+    key: "GENERAL_REPAIR",
   },
   {
     title: "Resizing & fit alteration",
     text: "Adjust for the perfect fit (where applicable).",
     icon: DiamondIcon,
+    key: "SIZE_ADJUSTMENT",
   },
 ];
 
@@ -180,29 +196,6 @@ const WHEN_TO_SEEK_HELP = [
   },
 ];
 
-const FAQS = [
-  {
-    question: "How often should I clean my jewellery?",
-    answer:
-      "We recommend a quick, gentle wipe with a soft lint-free cloth after every wear. A deeper cleaning with mild soapy water can be done every 2 to 4 weeks depending on how frequently the piece is worn.",
-  },
-  {
-    question: "Can I use ultrasonic cleaners?",
-    answer:
-      "Ultrasonic cleaners are safe for plain gold, platinum and robust stones like diamonds. However, they should never be used for pearls, emeralds, opals, tanzanite or treated gemstones as ultrasonic vibrations can cause fractures.",
-  },
-  {
-    question: "How do I care for pearls and other delicate stones?",
-    answer:
-      "Pearls should always be the last thing you put on and the first thing you take off. Keep them away from perfumes, hairsprays, and moisture. Clean only with a soft damp cloth and never submerge in water.",
-  },
-  {
-    question: "Do you offer professional cleaning and repair services?",
-    answer:
-      "Yes! We offer complimentary annual inspections, professional ultrasonic and steam cleaning, prong retipping, ring resizing and restorative polishing through our certified master jewelers.",
-  },
-];
-
 const TRUST_BADGES = [
   {
     title: "Secure Payments",
@@ -226,8 +219,229 @@ const TRUST_BADGES = [
   },
 ];
 
+type BackendFaq = {
+  id: number;
+  question: string;
+  answer: string;
+};
+
+type BackendFaqCategory = {
+  code: string;
+  name: string;
+  description?: string;
+  faqs: BackendFaq[];
+};
+
+const DEFAULT_CATEGORIES: BackendFaqCategory[] = [
+  {
+    code: "CARE",
+    name: "Jewelry care",
+    description: "How to clean and store gold, stones, and pearls.",
+    faqs: [
+      {
+        id: 7,
+        question: "How should I care for gold jewelry?",
+        answer:
+          "Store each piece in its pouch, away from perfume and lotions. Clean gold with warm water, a drop of mild soap, and a soft cloth. Avoid ultrasonic cleaners on pieces with pearls or emeralds.",
+      },
+      {
+        id: 8,
+        question: "Can I wear jewelry in the shower?",
+        answer:
+          "Water, soap, and chlorine can dull plating and loosen stones. Remove rings and earrings before swimming or showering, then dry them before storing.",
+      },
+    ],
+  },
+  {
+    code: "ORDERS",
+    name: "Orders and delivery",
+    description: "Shipping times and how to follow a jewelry order.",
+    faqs: [
+      {
+        id: 1,
+        question: "How long does standard delivery take?",
+        answer:
+          "Gold and diamond orders placed before 15:00 are prepared the same day. Standard delivery inside Baku arrives in 1 to 2 business days. Other cities in Azerbaijan arrive in 2 to 4 business days.",
+      },
+      {
+        id: 2,
+        question: "Can I track a jewelry order?",
+        answer:
+          "Yes. Open Orders in your account or use the tracking link in the shipping email. Each parcel shows the carrier status from the boutique until delivery.",
+      },
+    ],
+  },
+  {
+    code: "RETURNS",
+    name: "Returns and exchanges",
+    description: "Return window and how to send a piece back.",
+    faqs: [
+      {
+        id: 3,
+        question: "What is the return window?",
+        answer:
+          "Unworn items in their original packaging can be returned within 14 days of delivery. Engraved and resized pieces are final sale unless we made an error.",
+      },
+      {
+        id: 4,
+        question: "How do I start a return?",
+        answer:
+          "Open the order in your account, choose the item, and submit a return. You can drop the piece at a boutique or request a courier pickup.",
+      },
+    ],
+  },
+  {
+    code: "SIZING",
+    name: "Sizing and fit",
+    description: "Ring size guidance and what can be resized.",
+    faqs: [
+      {
+        id: 5,
+        question: "How do I find my ring size?",
+        answer:
+          "Use the size guide on the product page or visit a boutique for a free measurement. If you are between sizes, choose the larger size for bands wider than 4 mm.",
+      },
+      {
+        id: 6,
+        question: "Can a ring be resized after purchase?",
+        answer:
+          "Most plain gold bands can be resized by one size up or down. Eternity bands and tension settings cannot be resized. Contact support with the order number before booking a repair visit.",
+      },
+    ],
+  },
+  {
+    code: "PAYMENTS",
+    name: "Payments",
+    description: "Accepted payment methods and when a card is charged.",
+    faqs: [
+      {
+        id: 9,
+        question: "Which payment methods do you accept?",
+        answer:
+          "We accept Visa, Mastercard, and cash on delivery for eligible cities. Boutique pickup can also be paid in store.",
+      },
+      {
+        id: 10,
+        question: "When is a card charged?",
+        answer:
+          "The card is authorized at checkout and captured when the order is confirmed. If an item is cancelled before shipping, the authorization is released.",
+      },
+    ],
+  },
+];
+
+type MaterialStep = {
+  order: number;
+  instruction: string;
+};
+
+type BackendMaterialCare = {
+  code: string;
+  title: string;
+  summary: string;
+  avoid?: string;
+  steps: MaterialStep[];
+};
+
+const DEFAULT_MATERIALS_CARE: BackendMaterialCare[] = [
+  {
+    code: "GOLD",
+    title: "Gold & Platinum",
+    summary:
+      "Clean gold with warm water and mild soap, then dry it before it goes back into the pouch.",
+    avoid:
+      "Do not use ultrasonic cleaners on gold that holds pearls, emeralds, or glued stones. Keep perfume and lotion off the metal.",
+    steps: [
+      { order: 1, instruction: "Mix warm water with one drop of mild soap." },
+      { order: 2, instruction: "Soak the piece for a few minutes and wipe it with a soft cloth." },
+      { order: 3, instruction: "Rinse, dry it completely, and store it in its pouch." },
+    ],
+  },
+  {
+    code: "DIAMOND",
+    title: "Diamonds",
+    summary:
+      "Diamonds can be washed at home. The setting still needs a gentle brush under the stone.",
+    avoid:
+      "Do not use chlorine or abrasive paste. Ask the boutique to check the prongs once a year.",
+    steps: [
+      { order: 1, instruction: "Soak the piece in warm water with one drop of mild soap." },
+      { order: 2, instruction: "Brush gently under the setting with a soft toothbrush." },
+      { order: 3, instruction: "Rinse and dry the piece with a lint-free cloth." },
+    ],
+  },
+  {
+    code: "PEARL",
+    title: "Pearls",
+    summary:
+      "Wipe pearls after each wear and let them dry before they are stored.",
+    avoid:
+      "Do not soak pearls, and do not use soap, steam, or an ultrasonic cleaner. Put pearls on after perfume and hairspray.",
+    steps: [
+      { order: 1, instruction: "Wipe each pearl with a soft cloth dampened with water." },
+      { order: 2, instruction: "Leave the strand to dry fully before it goes into the pouch." },
+      { order: 3, instruction: "Ask the boutique to restring the strand when the thread looks worn." },
+    ],
+  },
+];
+
 export function JewelleryPage() {
-  const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [categories, setCategories] = useState<BackendFaqCategory[]>(DEFAULT_CATEGORIES);
+  const [activeCategoryCode, setActiveCategoryCode] = useState<string>("CARE");
+
+  const [selectedMaterialCode, setSelectedMaterialCode] = useState<string>("GOLD");
+  const [materialCareList, setMaterialCareList] =
+    useState<BackendMaterialCare[]>(DEFAULT_MATERIALS_CARE);
+
+  const [isCareModalOpen, setIsCareModalOpen] = useState(false);
+  const [careModalServiceKey, setCareModalServiceKey] = useState<
+    "POLISHING" | "STONE_SETTING" | "SIZE_ADJUSTMENT" | "GENERAL_REPAIR"
+  >("POLISHING");
+
+  const openCareModal = (
+    key: "POLISHING" | "STONE_SETTING" | "SIZE_ADJUSTMENT" | "GENERAL_REPAIR" = "POLISHING"
+  ) => {
+    setCareModalServiceKey(key);
+    setIsCareModalOpen(true);
+  };
+
+  useEffect(() => {
+    let isMounted = true;
+    fetch("/api/faqs")
+      .then((r) => r.json())
+      .then((data) => {
+        if (!isMounted) return;
+        if (Array.isArray(data?.categories) && data.categories.length > 0) {
+          setCategories(data.categories);
+        }
+      })
+      .catch(() => {});
+
+    fetch("/api/jewellery-care")
+      .then((r) => r.json())
+      .then((data) => {
+        if (!isMounted) return;
+        if (Array.isArray(data?.materials) && data.materials.length > 0) {
+          setMaterialCareList(data.materials);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const activeCategory =
+    categories.find((c) => c.code === activeCategoryCode) || categories[0];
+  const activeFaqs = activeCategory?.faqs || [];
+
+  const selectedGuide =
+    CARE_GUIDES.find((g) => g.code === selectedMaterialCode) || CARE_GUIDES[0];
+  const activeMaterialCare = materialCareList.find(
+    (m) => m.code === selectedMaterialCode
+  );
 
   const toggleFaq = (index: number) => {
     setOpenFaq((prev) => (prev === index ? null : index));
@@ -279,13 +493,14 @@ export function JewelleryPage() {
                   jewellery shining today and for years to come.
                 </p>
                 <div className="mt-6 flex flex-wrap items-center gap-3">
-                  <Link
-                    href="#care-services"
+                  <button
+                    type="button"
+                    onClick={() => openCareModal("POLISHING")}
                     className="inline-flex cursor-pointer items-center gap-2 rounded-sm bg-ink px-5 py-2.5 text-[12.5px] font-medium text-white transition-colors hover:bg-ink-soft"
                   >
                     <span>Book a Care Service</span>
                     <ArrowRightIcon width={13} height={13} />
-                  </Link>
+                  </button>
                   <Link
                     href="/contact"
                     className="inline-flex cursor-pointer items-center rounded-sm border border-line bg-white/70 px-5 py-2.5 text-[12.5px] font-medium text-ink backdrop-blur-2xs transition-colors hover:bg-cream-100"
@@ -312,30 +527,45 @@ export function JewelleryPage() {
           {/* Quick Care Guides (5 Cards) */}
           <section aria-label="Care guides by material">
             <div className="flex w-full gap-3 overflow-x-auto pb-2 pt-0.5 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:grid sm:grid-cols-2 sm:gap-3.5 sm:overflow-visible sm:pb-0 sm:pt-0 md:grid-cols-3 xl:grid-cols-5 lg:gap-4">
-              {CARE_GUIDES.map((guide) => (
-                <div
-                  key={guide.title}
-                  className="group flex w-[140px] shrink-0 snap-start cursor-pointer flex-col items-center rounded-lg border border-line/70 bg-cream-50  text-center transition-all hover:border-sand-400 hover:bg-cream-100/60 sm:w-auto sm:flex-row sm:items-center sm:gap-3.5 sm:text-left"
-                >
-                  <div className="relative size-16 shrink-0 overflow-hidden rounded-md sm:size-16 md:size-18 xl:size-20">
-                    <Image
-                      src={guide.image}
-                      alt={guide.title}
-                      fill
-                      sizes="(max-width: 640px) 70px, 80px"
-                      className="object-cover scale-[1.3] transition-transform duration-300 group-hover:scale-115"
-                    />
-                  </div>
-                  <div className="mt-2.5 min-w-0 flex-1 sm:mt-0">
-                    <h3 className="text-[13px] font-semibold leading-snug text-ink transition-colors group-hover:text-rose-gold-dark sm:text-[14.5px]">
-                      {guide.title}
-                    </h3>
-                    <p className="mt-0.5 text-[11px] text-muted sm:text-[12px]">
-                      {guide.subtitle}
-                    </p>
-                  </div>
-                </div>
-              ))}
+              {CARE_GUIDES.map((guide) => {
+                const isSelected = guide.code === selectedMaterialCode;
+                return (
+                  <button
+                    key={guide.title}
+                    type="button"
+                    onClick={() => setSelectedMaterialCode(guide.code)}
+                    className={`group flex w-[140px] shrink-0 snap-start cursor-pointer flex-col items-center rounded-lg border text-center transition-all sm:w-auto sm:flex-row sm:items-center sm:gap-3.5 sm:text-left ${
+                      isSelected
+                        ? "border-sand-400 bg-cream-100 ring-2 ring-sand-400/60 shadow-2xs"
+                        : "border-line/70 bg-cream-50 hover:border-sand-400 hover:bg-cream-100/60"
+                    }`}
+                  >
+                    <div className="relative size-16 shrink-0 overflow-hidden rounded-md sm:size-16 md:size-18 xl:size-20">
+                      <Image
+                        src={guide.image}
+                        alt={guide.title}
+                        fill
+                        sizes="(max-width: 640px) 70px, 80px"
+                        className="object-cover scale-[1.3] transition-transform duration-300 group-hover:scale-115"
+                      />
+                    </div>
+                    <div className="mt-2.5 min-w-0 flex-1 p-2 sm:mt-0 sm:p-0">
+                      <h3
+                        className={`text-[13px] font-semibold leading-snug transition-colors sm:text-[14.5px] ${
+                          isSelected
+                            ? "text-rose-gold-dark"
+                            : "text-ink group-hover:text-rose-gold-dark"
+                        }`}
+                      >
+                        {guide.title}
+                      </h3>
+                      <p className="mt-0.5 text-[11px] text-muted sm:text-[12px]">
+                        {guide.subtitle}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </section>
 
@@ -375,37 +605,60 @@ export function JewelleryPage() {
             {/* Right: How to Clean */}
             <section aria-label="How to clean at home">
               <h2 className="font-serif text-[24px] text-ink sm:text-[26px]">
-                How to Clean
+                How to Clean {activeMaterialCare?.title || selectedGuide.title}
               </h2>
               <p className="mt-1 text-[13.5px] text-muted sm:text-[14px]">
-                Gentle care at home.
+                {activeMaterialCare?.summary || "Gentle care at home."}
               </p>
-              <div className="mt-5 grid grid-cols-1 items-center gap-5 sm:grid-cols-[1fr_1.3fr]">
+              <div className="mt-5 grid grid-cols-1 items-start gap-5 sm:grid-cols-[1fr_1.3fr]">
                 <div className="relative aspect-square w-full overflow-hidden rounded-md border border-line/60 bg-cream-200">
                   <Image
-                    src={howToCleanImage}
-                    alt="How to clean jewellery"
+                    src={selectedGuide.image || howToCleanImage}
+                    alt={`How to clean ${selectedGuide.title}`}
                     fill
                     sizes="(max-width: 640px) 100vw, 350px"
                     className="object-cover"
                   />
                 </div>
                 <div className="flex flex-col gap-4">
-                  {CLEANING_STEPS.map((step) => (
-                    <div key={step.step} className="flex items-start gap-3.5">
-                      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-cream-200/90 text-[13px] font-bold text-ink sm:size-9 sm:text-[13.5px]">
-                        {step.step}
-                      </span>
-                      <div>
-                        <h4 className="text-[14.5px] font-semibold text-ink sm:text-[15.5px]">
-                          {step.title}
-                        </h4>
-                        <p className="mt-1 text-[13px] leading-relaxed text-ink-soft sm:text-[13.5px]">
-                          {step.text}
-                        </p>
+                  {activeMaterialCare && activeMaterialCare.steps.length > 0 ? (
+                    activeMaterialCare.steps.map((step) => (
+                      <div key={step.order} className="flex items-start gap-3.5">
+                        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-cream-200/90 text-[13px] font-bold text-ink sm:size-9 sm:text-[13.5px]">
+                          {step.order}
+                        </span>
+                        <div>
+                          <p className="mt-1 text-[13.5px] leading-relaxed text-ink-soft">
+                            {step.instruction}
+                          </p>
+                        </div>
                       </div>
+                    ))
+                  ) : (
+                    CLEANING_STEPS.map((step) => (
+                      <div key={step.step} className="flex items-start gap-3.5">
+                        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-cream-200/90 text-[13px] font-bold text-ink sm:size-9 sm:text-[13.5px]">
+                          {step.step}
+                        </span>
+                        <div>
+                          <h4 className="text-[14.5px] font-semibold text-ink sm:text-[15.5px]">
+                            {step.title}
+                          </h4>
+                          <p className="mt-1 text-[13px] leading-relaxed text-ink-soft sm:text-[13.5px]">
+                            {step.text}
+                          </p>
+                        </div>
+                      </div>
+                    ))
+                  )}
+
+                  {/* Backend Avoid / Caution Alert */}
+                  {activeMaterialCare?.avoid && (
+                    <div className="mt-2 rounded-lg border border-amber-200/90 bg-amber-50/80 p-3 text-[12px] text-amber-900 leading-relaxed shadow-2xs">
+                      <span className="font-semibold text-amber-800">Important Note: </span>
+                      {activeMaterialCare.avoid}
                     </div>
-                  ))}
+                  )}
                 </div>
               </div>
             </section>
@@ -473,29 +726,44 @@ export function JewelleryPage() {
                       className="object-cover"
                     />
                   </div>
-                  <Link
-                    href="#care-services"
+                  <button
+                    type="button"
+                    onClick={() => openCareModal("POLISHING")}
                     className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-sm bg-ink py-2.5 text-center text-[12.5px] font-medium text-white transition-colors hover:bg-ink-soft sm:text-[13px]"
                   >
                     <span>Book a Care Service</span>
                     <ArrowRightIcon width={13} height={13} />
-                  </Link>
+                  </button>
                 </div>
-                <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-3">
                   {PROFESSIONAL_SERVICES.map((service) => {
                     const Icon = service.icon;
                     return (
                       <div
                         key={service.title}
-                        className="flex items-start gap-3.5"
+                        onClick={() => openCareModal(service.key)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            openCareModal(service.key);
+                          }
+                        }}
+                        className="group flex cursor-pointer items-start gap-3.5 rounded-lg p-2 transition-all hover:bg-cream-100/90"
                       >
-                        <div className="grid size-10 shrink-0 place-items-center rounded-full bg-cream-200/90 text-ink sm:size-11">
+                        <div className="grid size-10 shrink-0 place-items-center rounded-full bg-cream-200/90 text-ink transition-colors group-hover:bg-sand-400/30 sm:size-11">
                           <Icon width={20} height={20} strokeWidth={1.4} />
                         </div>
-                        <div>
-                          <h4 className="text-[14.5px] font-semibold text-ink sm:text-[15.5px]">
-                            {service.title}
-                          </h4>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between">
+                            <h4 className="text-[14.5px] font-semibold text-ink transition-colors group-hover:text-rose-gold-dark sm:text-[15.5px]">
+                              {service.title}
+                            </h4>
+                            <span className="text-[11px] font-medium text-rose-gold-dark opacity-0 transition-opacity group-hover:opacity-100">
+                              Book &rarr;
+                            </span>
+                          </div>
                           <p className="mt-1 text-[13px] leading-relaxed text-ink-soft sm:text-[13.5px]">
                             {service.text}
                           </p>
@@ -558,11 +826,38 @@ export function JewelleryPage() {
                   <ArrowRightIcon width={13} height={13} />
                 </Link>
               </div>
+
+              {/* Backend FAQ Categories Tabs */}
+              {categories.length > 0 && (
+                <div className="mt-3.5 flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {categories.map((cat) => {
+                    const isSelected = cat.code === activeCategoryCode;
+                    return (
+                      <button
+                        key={cat.code}
+                        type="button"
+                        onClick={() => {
+                          setActiveCategoryCode(cat.code);
+                          setOpenFaq(0);
+                        }}
+                        className={`shrink-0 cursor-pointer rounded-full px-3.5 py-1 text-[12px] font-medium transition-all ${
+                          isSelected
+                            ? "bg-ink text-white shadow-2xs"
+                            : "border border-line/80 bg-white/70 text-ink-soft hover:bg-cream-100 hover:text-ink"
+                        }`}
+                      >
+                        {cat.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               <div className="mt-5 divide-y divide-line/70 rounded-lg border border-line/60 bg-cream-50/70">
-                {FAQS.map((faq, idx) => {
+                {activeFaqs.map((faq, idx) => {
                   const isOpen = openFaq === idx;
                   return (
-                    <div key={faq.question} className="px-5 py-4 sm:px-6 sm:py-4.5">
+                    <div key={`${faq.question}-${idx}`} className="px-5 py-4 sm:px-6 sm:py-4.5">
                       <button
                         type="button"
                         onClick={() => toggleFaq(idx)}
@@ -619,13 +914,14 @@ export function JewelleryPage() {
                     With the right care, your story continues.
                   </p>
                 </div>
-                <Link
-                  href="#care-services"
+                <button
+                  type="button"
+                  onClick={() => openCareModal("GENERAL_REPAIR")}
                   className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-sm border border-ink/80 bg-white/35 px-3.5 py-1.5 text-[11.5px] font-medium text-ink backdrop-blur-2xs transition-colors hover:bg-ink hover:text-white sm:px-4 sm:py-2 sm:text-[12px]"
                 >
                   <span>Explore Our Services</span>
                   <ArrowRightIcon width={12} height={12} />
-                </Link>
+                </button>
               </div>
 
               {/* Right side script */}
@@ -671,6 +967,13 @@ export function JewelleryPage() {
           </section>
         </div>
       </main>
+
+      {/* Book a Care Service Modal */}
+      <BookCareModal
+        isOpen={isCareModalOpen}
+        onClose={() => setIsCareModalOpen(false)}
+        defaultServiceKey={careModalServiceKey}
+      />
 
       {/* Existing Footer component preserved as requested */}
       <Footer />

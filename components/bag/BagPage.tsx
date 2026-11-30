@@ -26,6 +26,9 @@ import {
   CloseIcon,
 } from "@/components/Icons";
 import { useCartWishlist, ProductItem } from "@/context/CartWishlistContext";
+import { applyPromoCodeApi, removePromoCodeApi } from "@/lib/api/cart";
+import { fetchProducts } from "@/lib/api/products";
+import type { BackendProduct } from "@/lib/api/types";
 
 import bagFullHeroImg from "@/app/images/bagFullHero.png";
 import bagHeroImg from "@/app/images/bagHero.png";
@@ -232,8 +235,57 @@ export function BagPage() {
   const [promoCode, setPromoCode] = useState("");
   const [promoDiscount, setPromoDiscount] = useState(0);
   const [promoMessage, setPromoMessage] = useState<string | null>(null);
+  const [appliedPromo, setAppliedPromo] = useState<string | null>(null);
+  const [isApplyingPromo, setIsApplyingPromo] = useState(false);
   const [isPromoOpen, setIsPromoOpen] = useState(false);
   const [isSummaryOpen, setIsSummaryOpen] = useState(true);
+
+  // Dynamic recommendations and recently viewed loaded from backend
+  const [dynamicRecommendations, setDynamicRecommendations] = useState<ProductItem[]>(YOU_MAY_ALSO_LIKE_PRODUCTS);
+  const [dynamicRecentlyViewed, setDynamicRecentlyViewed] = useState<ProductItem[]>(RECENTLY_VIEWED_PRODUCTS);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadBackendProducts() {
+      try {
+        const backendProducts = await fetchProducts();
+        if (!isMounted || !Array.isArray(backendProducts) || backendProducts.length === 0) return;
+
+        const mapped: ProductItem[] = backendProducts
+          .filter((bp: BackendProduct) => bp.colorAndSizes?.[0]?.imageUrls?.[0])
+          .map((bp: BackendProduct) => {
+            const img = bp.colorAndSizes[0].imageUrls[0];
+            const price = bp.discountedPrice || bp.originalPrice || 250;
+            const originalPrice = bp.originalPrice > price ? bp.originalPrice : undefined;
+            const purity = bp.specifications?.purity || "18K";
+            const mat = bp.specifications?.material || "Gold";
+            const stone = bp.specifications?.stone && bp.specifications.stone !== "None" ? bp.specifications.stone : "Diamond";
+            return {
+              id: String(bp.id),
+              name: bp.name,
+              price: Math.round(price),
+              oldPrice: originalPrice ? Math.round(originalPrice) : undefined,
+              specs: `${purity} ${mat} • ${stone}`,
+              image: img,
+              category: bp.gender || "Fine Jewellery",
+            };
+          });
+
+        if (mapped.length >= 4) {
+          setDynamicRecommendations(mapped.slice(0, 4));
+          if (mapped.length >= 8) {
+            setDynamicRecentlyViewed(mapped.slice(4, 8));
+          }
+        }
+      } catch (err) {
+        console.warn("Notice: could not load real products for bag recommendations", err);
+      }
+    }
+    loadBackendProducts();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Subtotal calculation
   const subtotal = cart.reduce(
@@ -246,17 +298,42 @@ export function BagPage() {
   const deliveryFee = 0; // Free delivery
   const total = Math.max(0, subtotal + estimatedTax + deliveryFee - promoDiscount);
 
-  const handleApplyPromo = (e: React.FormEvent) => {
+  const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!promoCode.trim()) return;
-    if (promoCode.trim().toUpperCase() === "SIDRA10" || promoCode.trim().toUpperCase() === "SAVE") {
-      const discountVal = Math.round(subtotal * 0.1);
+    const cleanCode = promoCode.trim().toUpperCase();
+    if (!cleanCode) return;
+
+    setIsApplyingPromo(true);
+    setPromoMessage(null);
+
+    const token = typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null;
+    const res = await applyPromoCodeApi(cleanCode, token || undefined);
+
+    setIsApplyingPromo(false);
+
+    if (res.success) {
+      const discountVal = res.data?.discount && res.data.discount > 0
+        ? res.data.discount
+        : Math.round(subtotal * 0.1);
       setPromoDiscount(discountVal);
-      setPromoMessage(`Coupon applied! Saved $${discountVal.toLocaleString()}`);
+      setAppliedPromo(cleanCode);
+      setPromoMessage(`Coupon "${cleanCode}" applied! Saved $${discountVal.toLocaleString()}`);
     } else {
       setPromoDiscount(0);
-      setPromoMessage("Invalid promo code. Try 'SIDRA10'");
+      setAppliedPromo(null);
+      setPromoMessage(res.error || "Invalid promo code.");
     }
+  };
+
+  const handleRemovePromo = async () => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null;
+    if (token) {
+      await removePromoCodeApi(token);
+    }
+    setPromoCode("");
+    setPromoDiscount(0);
+    setAppliedPromo(null);
+    setPromoMessage(null);
   };
 
   return (
@@ -575,22 +652,39 @@ export function BagPage() {
 
                       {isPromoOpen && (
                         <div className="px-5 pb-5 pt-1 border-t border-line/40">
-                          <form onSubmit={handleApplyPromo} className="flex gap-2 mt-2">
-                            <input
-                              type="text"
-                              value={promoCode}
-                              onChange={(e) => setPromoCode(e.target.value)}
-                              placeholder="Enter code"
-                              className="flex-1 rounded-lg border border-line bg-[#fbf9f6] px-3.5 py-2.5 text-[12.5px] text-ink placeholder:text-ink-muted focus:border-ink focus:bg-white focus:outline-none transition-colors"
-                            />
-                            <button
-                              type="submit"
-                              className="rounded-lg border border-line bg-white px-4 py-2.5 text-[12.5px] font-semibold text-ink shadow-2xs hover:bg-[#fbf9f6] transition-colors cursor-pointer"
-                            >
-                              Apply
-                            </button>
-                          </form>
-                          {promoMessage && (
+                          {appliedPromo ? (
+                            <div className="flex items-center justify-between rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 mt-2 text-[12.5px]">
+                              <span className="font-semibold text-emerald-800">
+                                {appliedPromo} (-${promoDiscount})
+                              </span>
+                              <button
+                                type="button"
+                                onClick={handleRemovePromo}
+                                className="text-xs text-ink-muted hover:text-ink underline cursor-pointer"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          ) : (
+                            <form onSubmit={handleApplyPromo} className="flex gap-2 mt-2">
+                              <input
+                                type="text"
+                                value={promoCode}
+                                onChange={(e) => setPromoCode(e.target.value)}
+                                placeholder="Enter code"
+                                disabled={isApplyingPromo}
+                                className="flex-1 rounded-lg border border-line bg-[#fbf9f6] px-3.5 py-2.5 text-[12.5px] text-ink placeholder:text-ink-muted focus:border-ink focus:bg-white focus:outline-none transition-colors"
+                              />
+                              <button
+                                type="submit"
+                                disabled={isApplyingPromo}
+                                className="rounded-lg border border-line bg-white px-4 py-2.5 text-[12.5px] font-semibold text-ink shadow-2xs hover:bg-[#fbf9f6] transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                {isApplyingPromo ? "Applying..." : "Apply"}
+                              </button>
+                            </form>
+                          )}
+                          {promoMessage && !appliedPromo && (
                             <p className={`mt-2 text-[11.5px] ${promoDiscount > 0 ? "text-emerald-700" : "text-amber-700"}`}>
                               {promoMessage}
                             </p>
@@ -723,23 +817,40 @@ export function BagPage() {
                       >
                         Promo or Gift code
                       </label>
-                      <form onSubmit={handleApplyPromo} className="flex gap-2">
-                        <input
-                          id="promo-code"
-                          type="text"
-                          value={promoCode}
-                          onChange={(e) => setPromoCode(e.target.value)}
-                          placeholder="Enter code"
-                          className="flex-1 rounded-lg border border-line bg-[#fbf9f6] px-3.5 py-2 text-[12.5px] text-ink placeholder:text-ink-muted focus:border-ink focus:bg-white focus:outline-none transition-colors"
-                        />
-                        <button
-                          type="submit"
-                          className="rounded-lg border border-line bg-white px-4 py-2 text-[12.5px] font-semibold text-ink shadow-2xs hover:bg-[#fbf9f6] transition-colors cursor-pointer"
-                        >
-                          Apply
-                        </button>
-                      </form>
-                      {promoMessage && (
+                      {appliedPromo ? (
+                        <div className="flex items-center justify-between rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-[12.5px]">
+                          <span className="font-semibold text-emerald-800">
+                            {appliedPromo} (-${promoDiscount.toLocaleString()})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleRemovePromo}
+                            className="text-xs text-ink-muted hover:text-ink underline cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      ) : (
+                        <form onSubmit={handleApplyPromo} className="flex gap-2">
+                          <input
+                            id="promo-code"
+                            type="text"
+                            value={promoCode}
+                            onChange={(e) => setPromoCode(e.target.value)}
+                            placeholder="Enter code"
+                            disabled={isApplyingPromo}
+                            className="flex-1 rounded-lg border border-line bg-[#fbf9f6] px-3.5 py-2 text-[12.5px] text-ink placeholder:text-ink-muted focus:border-ink focus:bg-white focus:outline-none transition-colors"
+                          />
+                          <button
+                            type="submit"
+                            disabled={isApplyingPromo}
+                            className="rounded-lg border border-line bg-white px-4 py-2 text-[12.5px] font-semibold text-ink shadow-2xs hover:bg-[#fbf9f6] transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            {isApplyingPromo ? "Applying..." : "Apply"}
+                          </button>
+                        </form>
+                      )}
+                      {promoMessage && !appliedPromo && (
                         <p className={`mt-1.5 text-[11.5px] ${promoDiscount > 0 ? "text-emerald-700" : "text-amber-700"}`}>
                           {promoMessage}
                         </p>
@@ -835,7 +946,7 @@ export function BagPage() {
                   ref={youMayAlsoLikeRef}
                   className="flex lg:grid lg:grid-cols-4 items-stretch gap-4 sm:gap-5 overflow-x-auto lg:overflow-visible pb-4 lg:pb-0 select-none cursor-grab active:cursor-grabbing lg:cursor-default [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
                 >
-                  {YOU_MAY_ALSO_LIKE_PRODUCTS.map((product) => {
+                  {dynamicRecommendations.map((product) => {
                     const wishlisted = isInWishlist(product.id);
                     return (
                       <div
@@ -862,22 +973,26 @@ export function BagPage() {
                             />
                           </button>
 
-                          <Image
-                            src={product.image}
-                            alt={product.name}
-                            fill
-                            sizes="(max-width: 640px) 210px, (max-width: 1024px) 270px, 280px"
-                            draggable={false}
-                            className="object-cover rounded-t-2xl pointer-events-none"
-                          />
+                          <Link href={`/category/${product.id}`} className="absolute inset-0 block">
+                            <Image
+                              src={product.image}
+                              alt={product.name}
+                              fill
+                              sizes="(max-width: 640px) 210px, (max-width: 1024px) 270px, 280px"
+                              draggable={false}
+                              className="object-cover rounded-t-2xl pointer-events-none group-hover:scale-105 transition-transform duration-300"
+                            />
+                          </Link>
                         </div>
 
                         {/* Info & CTA with compact padding */}
                         <div className="p-3 sm:p-3.5 flex flex-1 flex-col justify-between">
                           <div>
-                            <h3 className="font-serif text-[13.5px] sm:text-[14.5px] font-medium text-ink line-clamp-1">
-                              {product.name}
-                            </h3>
+                            <Link href={`/category/${product.id}`}>
+                              <h3 className="font-serif text-[13.5px] sm:text-[14.5px] font-medium text-ink line-clamp-1 hover:text-[#C5A265] transition-colors">
+                                {product.name}
+                              </h3>
+                            </Link>
                             <p className="mt-0.5 text-[11px] sm:text-[11.5px] text-ink-soft">
                               {product.specs}
                             </p>
@@ -926,7 +1041,7 @@ export function BagPage() {
                   ref={recentlyViewedRef}
                   className="flex lg:grid lg:grid-cols-4 items-stretch gap-4 sm:gap-5 overflow-x-auto lg:overflow-visible pb-4 lg:pb-0 select-none cursor-grab active:cursor-grabbing lg:cursor-default [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
                 >
-                  {RECENTLY_VIEWED_PRODUCTS.map((product) => {
+                  {dynamicRecentlyViewed.map((product) => {
                     const wishlisted = isInWishlist(product.id);
                     return (
                       <div
@@ -953,21 +1068,25 @@ export function BagPage() {
                             />
                           </button>
 
-                          <Image
-                            src={product.image}
-                            alt={product.name}
-                            fill
-                            sizes="(max-width: 640px) 210px, (max-width: 1024px) 270px, 280px"
-                            draggable={false}
-                            className="object-cover rounded-t-2xl pointer-events-none"
-                          />
+                          <Link href={`/category/${product.id}`} className="absolute inset-0 block">
+                            <Image
+                              src={product.image}
+                              alt={product.name}
+                              fill
+                              sizes="(max-width: 640px) 210px, (max-width: 1024px) 270px, 280px"
+                              draggable={false}
+                              className="object-cover rounded-t-2xl pointer-events-none group-hover:scale-105 transition-transform duration-300"
+                            />
+                          </Link>
                         </div>
 
                         {/* Info with compact padding */}
                         <div className="p-3 sm:p-3.5">
-                          <h3 className="font-serif text-[13.5px] sm:text-[14.5px] font-medium text-ink line-clamp-1">
-                            {product.name}
-                          </h3>
+                          <Link href={`/category/${product.id}`}>
+                            <h3 className="font-serif text-[13.5px] sm:text-[14.5px] font-medium text-ink line-clamp-1 hover:text-[#C5A265] transition-colors">
+                              {product.name}
+                            </h3>
+                          </Link>
                           <p className="mt-1 font-semibold text-[14.5px] sm:text-[15.5px] text-ink">
                             ${product.price.toLocaleString()}
                           </p>

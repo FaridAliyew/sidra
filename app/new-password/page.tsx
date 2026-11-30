@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { Metadata } from "next";
 import { ResetPasswordPage } from "@/components/auth/ResetPasswordPage";
 
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function NewPasswordKebab() {
-  return <ResetPasswordPage />;
+  return (
+    <Suspense fallback={null}>
+      <ResetPasswordPage />
+    </Suspense>
+  );
 }

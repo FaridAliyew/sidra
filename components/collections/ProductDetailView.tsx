@@ -68,12 +68,12 @@ const DIAMOND_SIZES = ["0.50 ct", "0.70 ct", "1.00 ct", "1.50 ct"];
 const RING_SIZES = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
 export function ProductDetailView({ product }: ProductDetailViewProps) {
-  // 5 neat gallery images
+  // Use backend gallery images if available, else fallback to mock pool
   const pool = [product.image, ring5, ring1, ring2, ring3, ring4, ring6];
-  const galleryImages: StaticImageData[] = [
-    product.image,
-    ...pool.filter((img) => img !== product.image),
-  ].slice(0, 5);
+  const galleryImages: (StaticImageData | string)[] =
+    product.gallery && product.gallery.length > 0
+      ? product.gallery
+      : [product.image, ...pool.filter((img) => img !== product.image)].slice(0, 5);
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [selectedMaterial, setSelectedMaterial] = useState<string>(

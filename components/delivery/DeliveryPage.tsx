@@ -21,6 +21,8 @@ import {
   PackageIcon,
 } from "@/components/Icons";
 import { useCartWishlist, ProductItem } from "@/context/CartWishlistContext";
+import { fetchShippingPolicyApi, ShippingTariff } from "@/lib/api/checkout";
+import { quoteShippingApi, ShippingQuoteResponseData } from "@/lib/api/cart";
 
 import ring1 from "@/app/images/ring1.png";
 import ring2 from "@/app/images/ring2.png";
@@ -288,6 +290,44 @@ export function DeliveryPage() {
     setQuantities((prev) => ({ ...prev, [id]: qty }));
   };
 
+  // Backend shipping policy & live quote states
+  const [backendTariffs, setBackendTariffs] = useState<ShippingTariff[]>([]);
+  const [insuranceSummary, setInsuranceSummary] = useState<string | null>(null);
+  const [backendQuote, setBackendQuote] = useState<ShippingQuoteResponseData | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    fetchShippingPolicyApi().then((res) => {
+      if (isMounted && res.success && res.policy) {
+        if (Array.isArray(res.policy.tariffs) && res.policy.tariffs.length > 0) {
+          setBackendTariffs(res.policy.tariffs);
+        }
+        if (res.policy.insuranceSummary) {
+          setInsuranceSummary(res.policy.insuranceSummary);
+        }
+      }
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Map backend tariffs into UI ShippingOptions if loaded
+  const mappedBackendOptions = useMemo(() => {
+    if (backendTariffs.length === 0) return null;
+    return backendTariffs.map((t) => ({
+      id: t.code,
+      name: `${t.method} – ${t.zone}`,
+      duration: t.timeframe || `${t.minBusinessDays} – ${t.maxBusinessDays} business days`,
+      price: Math.round(t.feeAmount || 0),
+      tracking: true,
+      status: t.insured ? ("confirmed" as const) : ("pending" as const),
+      statusText: t.insured
+        ? `Insurance confirmed (up to ${t.coverageAmount || 5000} ${t.coverageCurrency || "AZN"})`
+        : "Coverage verification pending",
+    }));
+  }, [backendTariffs]);
+
   // Group items into seller blocks (MAX 3 items per seller block!)
   // If more items arrive, dynamically generate another seller block!
   const sellerGroups = useMemo(() => {
@@ -296,14 +336,17 @@ export function DeliveryPage() {
       items: DeliveryItem[];
     }> = [];
 
+    const withBackendOptions = (tpl: (typeof SELLER_TEMPLATES)[0]) =>
+      mappedBackendOptions ? { ...tpl, shippingOptions: mappedBackendOptions } : tpl;
+
     // If using default items, maintain the exact 2-and-1 layout from design:
     if (baseItems === DEFAULT_DELIVERY_ITEMS) {
       chunks.push({
-        seller: SELLER_TEMPLATES[0], // Lumea Jewellery
+        seller: withBackendOptions(SELLER_TEMPLATES[0]), // Lumea Jewellery
         items: [DEFAULT_DELIVERY_ITEMS[0], DEFAULT_DELIVERY_ITEMS[1]],
       });
       chunks.push({
-        seller: SELLER_TEMPLATES[1], // Aurora Jewellery
+        seller: withBackendOptions(SELLER_TEMPLATES[1]), // Aurora Jewellery
         items: [DEFAULT_DELIVERY_ITEMS[2]],
       });
       return chunks;
@@ -314,7 +357,7 @@ export function DeliveryPage() {
     for (let i = 0; i < baseItems.length; i += maxPerBlock) {
       const slice = baseItems.slice(i, i + maxPerBlock);
       const templateIdx = Math.floor(i / maxPerBlock) % SELLER_TEMPLATES.length;
-      const baseTemplate = SELLER_TEMPLATES[templateIdx];
+      const baseTemplate = withBackendOptions(SELLER_TEMPLATES[templateIdx]);
       chunks.push({
         seller: {
           ...baseTemplate,
@@ -325,7 +368,7 @@ export function DeliveryPage() {
     }
 
     return chunks;
-  }, [baseItems]);
+  }, [baseItems, mappedBackendOptions]);
 
   // Selected shipping options per seller
   const [selectedShipping, setSelectedShipping] = useState<Record<string, string>>({});
@@ -340,6 +383,46 @@ export function DeliveryPage() {
   const handleSelectShipping = (sellerId: string, optionId: string) => {
     setSelectedShipping((prev) => ({ ...prev, [sellerId]: optionId }));
   };
+
+  // Fetch live shipping quote from backend when shipping selection changes (if authenticated)
+  useEffect(() => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null;
+    if (!token || sellerGroups.length === 0) return;
+
+    const firstGroup = sellerGroups[0];
+    const chosenCode = selectedShipping[firstGroup.seller.id] || firstGroup.seller.shippingOptions[0]?.id;
+    if (!chosenCode) return;
+
+    const isBoutique = chosenCode.toUpperCase().includes("PICKUP") || chosenCode.toUpperCase().includes("BOUTIQUE");
+
+    let addressPayload: any = undefined;
+    try {
+      const savedAddr = localStorage.getItem("sidra_checkout_address");
+      if (savedAddr) {
+        const parsed = JSON.parse(savedAddr);
+        addressPayload = {
+          city: parsed.city || "Baku",
+          region: parsed.stateProvince || "Baku",
+          street: parsed.streetAddress || "Main Street",
+          postalCode: parsed.postalCode || "AZ1000",
+          finCode: "1234567",
+        };
+      }
+    } catch {}
+
+    quoteShippingApi(
+      {
+        fulfillmentType: isBoutique ? "BOUTIQUE" : "COURIER",
+        shippingMethodCode: chosenCode,
+        address: addressPayload,
+      },
+      token
+    ).then((res) => {
+      if (res.success && res.data) {
+        setBackendQuote(res.data);
+      }
+    });
+  }, [selectedShipping, sellerGroups]);
 
   // Calculations
   const totalItemCount = baseItems.reduce(
@@ -368,19 +451,46 @@ export function DeliveryPage() {
     return map;
   }, [sellerGroups, selectedShipping]);
 
-  const totalDeliveryFees = Object.values(sellerShippingFees).reduce(
+  const localDeliveryFees = Object.values(sellerShippingFees).reduce(
     (sum, s) => sum + s.fee,
     0
   );
 
-  const discount = 150;
-  const tax = Math.round(subtotal * 0.08); // 8% estimated tax
-  const total = Math.max(0, subtotal + totalDeliveryFees - discount + tax);
+  const totalDeliveryFees =
+    backendQuote && typeof backendQuote.deliveryFee === "number"
+      ? backendQuote.deliveryFee
+      : localDeliveryFees;
+
+  const discount =
+    backendQuote && typeof backendQuote.discount === "number"
+      ? backendQuote.discount
+      : 150;
+
+  const tax =
+    backendQuote && typeof backendQuote.taxAmount === "number"
+      ? backendQuote.taxAmount
+      : Math.round(subtotal * 0.08); // 8% estimated tax
+
+  const total =
+    backendQuote && typeof backendQuote.payableTotal === "number" && backendQuote.payableTotal > 0
+      ? backendQuote.payableTotal
+      : Math.max(0, subtotal + totalDeliveryFees - discount + tax);
 
   // Sync delivery summary to localStorage for the Payment page
   useEffect(() => {
     try {
+      const firstGroup = sellerGroups[0];
+      const primaryCode = firstGroup
+        ? selectedShipping[firstGroup.seller.id] || firstGroup.seller.shippingOptions[0]?.id
+        : "BAKU_COURIER";
+      const isBoutique =
+        primaryCode?.toUpperCase().includes("PICKUP") ||
+        primaryCode?.toUpperCase().includes("BOUTIQUE");
+
       const summaryPayload = {
+        shippingMethodCode: primaryCode,
+        fulfillmentType: isBoutique ? "BOUTIQUE" : "COURIER",
+        insuranceSummary,
         sellers: sellerGroups.map((group) => {
           const chosenOptId =
             selectedShipping[group.seller.id] || group.seller.shippingOptions[0].id;
@@ -395,6 +505,7 @@ export function DeliveryPage() {
             sellerId: group.seller.id,
             sellerName: group.seller.name,
             avatarInitial: group.seller.avatarInitial,
+            shippingMethodCode: opt.id,
             shippingName: opt.name,
             deliveryFee: opt.price,
             itemsSubtotal,
@@ -406,6 +517,7 @@ export function DeliveryPage() {
               price: it.price,
               specs: it.specs,
               quantity: quantities[it.id] ?? it.quantity ?? 1,
+              image: it.image,
             })),
           };
         }),
@@ -414,7 +526,7 @@ export function DeliveryPage() {
     } catch {
       // ignore
     }
-  }, [sellerGroups, selectedShipping, quantities]);
+  }, [sellerGroups, selectedShipping, quantities, insuranceSummary]);
 
   return (
     <>
@@ -426,7 +538,7 @@ export function DeliveryPage() {
         {/* TOP HERO SECTION (No image, title & 4-step indicator)   */}
         {/* ====================================================== */}
         <section className="border-b border-line/60 bg-cream-50/50">
-          <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10 py-7 lg:py-9">
+          <div className="mx-auto max-w-360 px-4 sm:px-6 lg:px-10 py-7 lg:py-9">
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
               {/* Left: Title & Subtitle */}
               <div>
@@ -488,7 +600,7 @@ export function DeliveryPage() {
         {/* ====================================================== */}
         {/* MAIN 2-COLUMN CONTENT                                  */}
         {/* ====================================================== */}
-        <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10 py-8 lg:py-12">
+        <div className="mx-auto max-w-360 px-4 sm:px-6 lg:px-10 py-8 lg:py-12">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-8 xl:gap-10 items-start">
             {/* ====================================================== */}
             {/* LEFT COLUMN: Multi-seller Shipping Options (8 cols)    */}
@@ -552,7 +664,7 @@ export function DeliveryPage() {
                               <span>Verified Seller</span>
                             </span>
                           </div>
-                          <div className="flex items-center gap-3 text-[11.5px] text-muted mt-0.5">
+                          <div className="hidden sm:flex items-center gap-3 text-[11.5px] text-muted mt-0.5">
                             <span className="flex items-center gap-1 text-amber-600 font-medium">
                               <StarIcon width={12} height={12} className="fill-amber-500 text-amber-500" />
                               <span>{group.seller.rating}</span>
@@ -603,7 +715,7 @@ export function DeliveryPage() {
                                 >
                                   <div className="flex items-center gap-3.5 min-w-0">
                                     {/* Enlarged image with NO padding */}
-                                    <div className="relative size-20 sm:size-[84px] shrink-0 rounded-xl bg-[#f7f3ec] border border-line/40 overflow-hidden flex items-center justify-center">
+                                    <div className="relative size-20 sm:size-21 shrink-0 rounded-xl bg-[#f7f3ec] border border-line/40 overflow-hidden flex items-center justify-center">
                                       <Image
                                         src={item.image}
                                         alt={item.name}

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { Metadata } from "next";
 import { VerifyEmailPage } from "@/components/auth/VerifyEmailPage";
 
@@ -7,5 +8,9 @@ export const metadata: Metadata = {
 };
 
 export default function VerifyEmail() {
-  return <VerifyEmailPage />;
+  return (
+    <Suspense fallback={null}>
+      <VerifyEmailPage />
+    </Suspense>
+  );
 }

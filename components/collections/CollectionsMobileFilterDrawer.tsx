@@ -12,29 +12,41 @@ type MobileFilterDrawerProps = {
   onClear: () => void;
   categoryCounts: Record<string, number>;
   filteredCount: number;
+  availableCategories?: string[];
 };
 
 const CATEGORIES = [
-  "Engagement Rings",
-  "Wedding Bands",
-  "Stackable Rings",
-  "Statement Rings",
-  "Fashion Rings",
+  "Rings",
+  "Earrings",
+  "Necklaces",
+  "Bracelets",
 ];
 
 const MATERIALS = [
   { name: "18K Gold", color: "#d4af37" },
   { name: "14K Gold", color: "#e6ca65" },
-  { name: "White Gold", color: "#dcdcdc" },
   { name: "Rose Gold", color: "#c98d83" },
+  { name: "White Gold", color: "#dcdcdc" },
+  { name: "Silver", color: "#b8c2cc" },
   { name: "Platinum", color: "#a8b5c2" },
 ];
 
-const GEMSTONES = ["Diamond", "Sapphire", "Emerald", "Ruby", "Pearl", "Other"];
+const GEMSTONES = ["Diamond", "Emerald", "Sapphire", "Pearl", "Crystal", "Ruby", "Other"];
 
 const SIZES = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
-const STYLES = ["Solitaire", "Halo", "Three Stone", "Vintage", "Minimal", "Bold"];
+const STYLES = [
+  "Romantic",
+  "Minimal",
+  "Classic",
+  "Modern",
+  "Luxury",
+  "Bold",
+  "Vintage",
+  "Solitaire",
+  "Halo",
+  "Three Stone",
+];
 
 const PRICE_RANGES = [
   { label: "Under $500", min: 0, max: 500 },
@@ -52,7 +64,12 @@ export function CollectionsMobileFilterDrawer({
   onClear,
   categoryCounts,
   filteredCount,
+  availableCategories,
 }: MobileFilterDrawerProps) {
+  const displayCategories =
+    availableCategories && availableCategories.length > 0
+      ? availableCategories
+      : CATEGORIES;
   // Accordions open/close state
   const [openSections, setOpenSections] = useState({
     category: true,
@@ -292,7 +309,7 @@ export function CollectionsMobileFilterDrawer({
                   </span>
                 </label>
 
-                {CATEGORIES.map((cat) => {
+                {displayCategories.map((cat) => {
                   const checked = filters.categories.includes(cat);
                   const count = categoryCounts[cat] || 0;
                   return (

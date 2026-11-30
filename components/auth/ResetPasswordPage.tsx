@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { TopBar } from "../layout/TopBar";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
@@ -17,6 +17,7 @@ import {
   LockIcon,
   ShieldCheckIcon,
 } from "@/components/Icons";
+import { resetPasswordApi } from "@/lib/api/auth";
 import createAccountHeroImg from "@/app/images/createAccountHero.png";
 import newPasswordMiniImg from "@/app/images/newPasswordMini.png";
 
@@ -24,6 +25,9 @@ type PageState = "form" | "expired" | "success";
 
 export function ResetPasswordPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const resetToken = searchParams.get("token") || searchParams.get("resetToken") || "";
+  const queryEmail = searchParams.get("email") || "";
   const [pageState, setPageState] = useState<PageState>("form");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -64,7 +68,7 @@ export function ResetPasswordPage() {
 
   const allCriteriaMet = criteria.every((c) => c.met);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!newPassword || !confirmPassword) {
@@ -87,7 +91,29 @@ export function ResetPasswordPage() {
     setGeneralError(null);
     setIsLoading(true);
 
-    // Update password in localStorage if currentUser exists
+    // If a resetToken is present, call backend POST /api/v1/auth/reset-password
+    if (resetToken) {
+      const res = await resetPasswordApi({
+        email: queryEmail || undefined,
+        resetToken,
+        newPassword,
+      });
+      setIsLoading(false);
+
+      if (!res.success) {
+        if ((res.error || "").toLowerCase().includes("expired")) {
+          setPageState("expired");
+        } else {
+          setGeneralError(res.error || "Failed to reset password.");
+        }
+        return;
+      }
+
+      setPageState("success");
+      return;
+    }
+
+    // Fallback: Update password in localStorage if currentUser exists (without reset token)
     try {
       const currentStored = localStorage.getItem("sidra_current_user");
       if (currentStored) {
@@ -109,10 +135,8 @@ export function ResetPasswordPage() {
       console.error("Failed to update password in storage", err);
     }
 
-    setTimeout(() => {
-      setIsLoading(false);
-      setPageState("success");
-    }, 700);
+    setIsLoading(false);
+    setPageState("success");
   };
 
   return (

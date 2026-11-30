@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { sendOtpApi } from "@/lib/api/auth";
 import { TopBar } from "../layout/TopBar";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
@@ -51,16 +52,40 @@ const TRUST_BADGES = [
 
 export function SignInPage() {
   const router = useRouter();
-  const { login } = useAuth();
+  const searchParams = useSearchParams();
+  const rawRedirect = searchParams.get("redirect") || "/";
+  const redirectTarget = rawRedirect.startsWith("/") ? rawRedirect : `/${rawRedirect}`;
+
+  const { currentUser, isReady, login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isOtpLoading, setIsOtpLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [submittedMessage, setSubmittedMessage] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  // Auto-redirect if already signed in
+  useEffect(() => {
+    if (isReady && currentUser) {
+      router.replace(redirectTarget !== "/" ? redirectTarget : "/account");
+    }
+  }, [isReady, currentUser, redirectTarget, router]);
+
+  // Load remembered email on mount
+  useEffect(() => {
+    try {
+      const savedEmail = localStorage.getItem("sidra_remembered_email");
+      if (savedEmail) {
+        setEmail(savedEmail);
+        setRememberMe(true);
+      }
+    } catch {}
+  }, []);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password) {
       setError("Please enter your email and password.");
@@ -68,10 +93,18 @@ export function SignInPage() {
     }
 
     setError(null);
+    setInfoMessage(null);
     setIsLoading(true);
 
-    setTimeout(() => {
-      const result = login(email, password);
+    try {
+      // Save or remove remembered email
+      if (rememberMe) {
+        localStorage.setItem("sidra_remembered_email", email.trim());
+      } else {
+        localStorage.removeItem("sidra_remembered_email");
+      }
+
+      const result = await login(email, password);
       setIsLoading(false);
 
       if (!result.success) {
@@ -79,12 +112,74 @@ export function SignInPage() {
         return;
       }
 
-      setSubmittedMessage(`Welcome back, ${result.user?.firstName}! Redirecting...`);
+      setSubmittedMessage(`Welcome back, ${result.user?.firstName || "valued guest"}! Redirecting...`);
       setTimeout(() => {
-        router.push("/");
+        router.push(redirectTarget);
       }, 700);
-    }, 500);
+    } catch (err: any) {
+      setIsLoading(false);
+      setError("An unexpected error occurred. Please try again.");
+    }
   };
+
+  const handleEmailSignInLink = async () => {
+    if (!email.trim()) {
+      setError("Please enter your email address above to receive a sign-in code.");
+      return;
+    }
+    setError(null);
+    setInfoMessage(null);
+    setIsOtpLoading(true);
+
+    try {
+      const res = await sendOtpApi(email.trim());
+      setIsOtpLoading(false);
+      if (!res.success) {
+        setError(res.error || "Could not send verification code.");
+        return;
+      }
+      setSubmittedMessage("A 6-digit sign-in code has been sent to your email. Redirecting...");
+      setTimeout(() => {
+        router.push(
+          `/verify-email?email=${encodeURIComponent(email.trim())}&redirect=${encodeURIComponent(
+            redirectTarget
+          )}`
+        );
+      }, 1000);
+    } catch {
+      setIsOtpLoading(false);
+      setError("Failed to send code. Please try again.");
+    }
+  };
+
+  const handleGoogleSignIn = () => {
+    setError(null);
+    setInfoMessage(null);
+    window.location.href = "https://user-api.sidra.gold/oauth2/authorization/google";
+  };
+
+  const handleAppleSignIn = () => {
+    setError(null);
+    setInfoMessage("Apple Sign-In is coming soon. Please sign in with your email and password.");
+  };
+
+  const noticeTitle =
+    redirectTarget.includes("wishlist")
+      ? "Sign in to continue to your wishlist."
+      : redirectTarget.includes("checkout") ||
+        redirectTarget.includes("cart") ||
+        redirectTarget.includes("bag")
+      ? "Sign in to complete your purchase."
+      : redirectTarget.includes("account") || redirectTarget.includes("orders")
+      ? "Sign in to access your account & orders."
+      : "Sign in to access your account, orders & wishlist.";
+
+  const noticeSubtitle =
+    redirectTarget.includes("wishlist")
+      ? "You'll return to where you left off."
+      : redirectTarget.includes("checkout")
+      ? "Proceed securely to complete your order."
+      : "Enjoy personalised recommendations and saved items.";
 
   return (
     <>
@@ -242,17 +337,17 @@ export function SignInPage() {
                   Welcome back to Sidra.
                 </p>
 
-                {/* Wishlist Notice Box */}
+                {/* Dynamic Context Notice Box */}
                 <div className="my-5 flex items-start gap-3 rounded-xl border border-[#ebdccb] bg-[#fbf5ee] p-3.5 sm:p-4 text-ink shadow-2xs">
                   <div className="grid size-9 shrink-0 place-items-center text-ink shadow-2xs">
                     <BagIcon width={25} height={25} className="stroke-[1.4]" />
                   </div>
                   <div className="text-[12.5px] sm:text-[13px] leading-snug">
                     <p className="font-semibold text-ink">
-                      Sign in to continue to your wishlist.
+                      {noticeTitle}
                     </p>
                     <p className="text-ink-soft mt-0.5">
-                      You&apos;ll return to where you left off.
+                      {noticeSubtitle}
                     </p>
                   </div>
                 </div>
@@ -260,6 +355,12 @@ export function SignInPage() {
                 {error && (
                   <div className="mb-4 rounded-lg bg-red-50 border border-red-200/80 p-3 text-[13px] font-medium text-red-700">
                     {error}
+                  </div>
+                )}
+
+                {infoMessage && (
+                  <div className="mb-4 rounded-lg bg-amber-50 border border-amber-200/80 p-3 text-[13px] font-medium text-amber-800">
+                    {infoMessage}
                   </div>
                 )}
 
@@ -336,7 +437,7 @@ export function SignInPage() {
                     </label>
 
                     <Link
-                      href="/forgot-password"
+                      href={email.trim() ? `/forgot-password?email=${encodeURIComponent(email.trim())}` : "/forgot-password"}
                       className="font-medium text-rose-gold-dark hover:underline transition-colors cursor-pointer"
                     >
                       Forgot password?
@@ -346,7 +447,7 @@ export function SignInPage() {
                   {/* Primary Submit Button */}
                   <button
                     type="submit"
-                    disabled={isLoading}
+                    disabled={isLoading || isOtpLoading}
                     className="w-full rounded-lg bg-ink py-3 text-[14px] font-semibold text-white shadow-sm hover:bg-ink-soft active:scale-[0.99] transition-all cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed mt-2"
                   >
                     {isLoading ? "Signing in..." : "Sign In"}
@@ -367,6 +468,7 @@ export function SignInPage() {
                 <div className="space-y-2.5">
                   <button
                     type="button"
+                    onClick={handleAppleSignIn}
                     className="w-full flex items-center justify-center gap-2.5 rounded-lg border border-line bg-white py-2.5 px-4 text-[13px] font-medium text-ink shadow-2xs hover:bg-cream-50 hover:border-ink/40 transition-all cursor-pointer"
                   >
                     <AppleIcon width={17} height={17} />
@@ -375,6 +477,7 @@ export function SignInPage() {
 
                   <button
                     type="button"
+                    onClick={handleGoogleSignIn}
                     className="w-full flex items-center justify-center gap-2.5 rounded-lg border border-line bg-white py-2.5 px-4 text-[13px] font-medium text-ink shadow-2xs hover:bg-cream-50 hover:border-ink/40 transition-all cursor-pointer"
                   >
                     <GoogleIcon width={17} height={17} />
@@ -383,10 +486,12 @@ export function SignInPage() {
 
                   <button
                     type="button"
-                    className="w-full flex items-center justify-center gap-2.5 rounded-lg border border-line bg-white py-2.5 px-4 text-[13px] font-medium text-ink shadow-2xs hover:bg-cream-50 hover:border-ink/40 transition-all cursor-pointer"
+                    onClick={handleEmailSignInLink}
+                    disabled={isOtpLoading || isLoading}
+                    className="w-full flex items-center justify-center gap-2.5 rounded-lg border border-line bg-white py-2.5 px-4 text-[13px] font-medium text-ink shadow-2xs hover:bg-cream-50 hover:border-ink/40 transition-all cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
                   >
                     <MailIcon width={17} height={17} className="stroke-[1.5]" />
-                    <span>Email me a sign-in link</span>
+                    <span>{isOtpLoading ? "Sending sign-in code..." : "Email me a sign-in link"}</span>
                   </button>
                 </div>
 
@@ -394,7 +499,7 @@ export function SignInPage() {
                 <div className="mt-7 text-center">
                   <p className="text-[12.5px] text-muted mb-2">New to Sidra?</p>
                   <Link
-                    href="/create-account"
+                    href={redirectTarget !== "/" ? `/create-account?redirect=${encodeURIComponent(redirectTarget)}` : "/create-account"}
                     className="inline-flex w-full items-center justify-center rounded-lg border border-line bg-white py-2.5 px-4 text-[13px] font-semibold text-ink shadow-2xs hover:bg-cream-50 hover:border-ink/40 transition-all cursor-pointer"
                   >
                     Create Account

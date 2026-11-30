@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { TopBar } from "../layout/TopBar";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
@@ -17,10 +18,50 @@ import {
   InfoIcon,
 } from "@/components/Icons";
 import { useCartWishlist } from "@/context/CartWishlistContext";
+import {
+  fetchPaymentMethodsApi,
+  savePaymentMethodApi,
+  SavedPaymentMethod,
+} from "@/lib/api/checkout";
 
 import ring1 from "@/app/images/ring1.png";
+import ring2 from "@/app/images/ring2.png";
 import ring3 from "@/app/images/ring3.png";
+import ring4 from "@/app/images/ring4.png";
+import ring5 from "@/app/images/ring5.png";
+import ring6 from "@/app/images/ring6.png";
 import pearis from "@/app/images/pearis.png";
+import diamondsImg from "@/app/images/diamonds.png";
+import gemstonesImg from "@/app/images/gemstones.png";
+
+function resolveProductImage(item: any, cartList?: any[], fallbackIdx: number = 0) {
+  if (item?.image) {
+    if (typeof item.image === "string" && item.image.trim().length > 0) return item.image;
+    if (typeof item.image === "object" && item.image?.src) return item.image;
+  }
+  if (Array.isArray(cartList) && cartList.length > 0) {
+    const matched = cartList.find(
+      (c) =>
+        (c.id && item?.id && c.id === item.id) ||
+        (c.name && item?.name && c.name.toLowerCase().trim() === item.name.toLowerCase().trim())
+    );
+    if (matched?.image) return matched.image;
+  }
+  const name = (item?.name || "").toLowerCase().trim();
+  if (name.includes("ruby") || name.includes("cluster")) return ring1;
+  if (name.includes("emerald signet") || name.includes("signet") || name.includes("bold")) return ring4;
+  if (name.includes("tennis") || name.includes("bracelet")) return ring2;
+  if (name.includes("heart") || name.includes("pendant")) return ring5;
+  if (name.includes("solitaire")) return ring1;
+  if (name.includes("drop") || name.includes("pearl") || name.includes("earring")) return pearis;
+  if (name.includes("clover") || name.includes("malachite")) return ring3;
+  if (name.includes("stack") || name.includes("curved") || name.includes("band")) return ring6;
+  if (name.includes("necklace")) return gemstonesImg;
+  if (name.includes("diamond")) return diamondsImg;
+
+  const fallbacks = [ring1, ring4, ring2, ring5, ring3, pearis, ring6, diamondsImg];
+  return fallbacks[fallbackIdx % fallbacks.length];
+}
 
 // Brand Logos & Icons
 function VisaLogo({ className = "" }: { className?: string }) {
@@ -242,6 +283,7 @@ const SELLER_TEMPLATES = [
 ];
 
 export function PaymentPage() {
+  const router = useRouter();
   const { cart } = useCartWishlist();
 
   // Dynamic Address State loaded from localStorage
@@ -281,6 +323,20 @@ export function PaymentPage() {
     } catch {
       // ignore
     }
+  }, []);
+
+  // Saved cards from backend
+  const [savedCards, setSavedCards] = useState<SavedPaymentMethod[]>([]);
+  const [selectedSavedCardId, setSelectedSavedCardId] = useState<number | null>(null);
+
+  useEffect(() => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null;
+    if (!token) return;
+    fetchPaymentMethodsApi(token).then((res) => {
+      if (res.success && res.methods.length > 0) {
+        setSavedCards(res.methods);
+      }
+    });
   }, []);
 
   // Form states for Payment Method
@@ -327,7 +383,7 @@ export function PaymentPage() {
         brand: c.brand || (idx % 2 === 0 ? "Lumea Jewellery" : "Aurora Jewellery"),
         price: c.price,
         specs: c.specs || (c as any).size ? `18K Gold • Size: ${(c as any).size}` : "18K Gold",
-        image: c.image || ring1,
+        image: resolveProductImage(c, cart, idx),
         quantity: c.quantity || 1,
       }));
     }
@@ -338,8 +394,8 @@ export function PaymentPage() {
   const sellerGroups: SellerGroup[] = useMemo(() => {
     // 1. If active delivery summary was saved from DeliveryPage, use it directly!
     if (persistedSellers && persistedSellers.length > 0) {
-      return persistedSellers.map((seller: any) => {
-        const mappedItems: SummaryItem[] = seller.items.map((it: any) => {
+      return persistedSellers.map((seller: any, sIdx: number) => {
+        const mappedItems: SummaryItem[] = seller.items.map((it: any, iIdx: number) => {
           const matched = items.find((orig) => orig.id === it.id);
           return {
             id: it.id,
@@ -347,7 +403,7 @@ export function PaymentPage() {
             brand: seller.sellerName,
             price: it.price,
             specs: it.specs || "18K Gold",
-            image: matched ? matched.image : ring1,
+            image: matched?.image || resolveProductImage(it, cart, sIdx * 3 + iIdx),
             quantity: it.quantity || 1,
           };
         });
@@ -586,6 +642,39 @@ export function PaymentPage() {
                         className="mt-5 pt-4 border-t border-line/40 space-y-4"
                         onClick={(e) => e.stopPropagation()}
                       >
+                        {/* Saved Cards from Backend */}
+                        {savedCards.length > 0 && (
+                          <div className="p-3 rounded-xl bg-[#fbf8f4] border border-[#ebdccb] space-y-2">
+                            <p className="text-[12px] font-semibold text-ink">Saved Cards</p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {savedCards.map((sc) => (
+                                <button
+                                  key={sc.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedSavedCardId(sc.id);
+                                    setCardNumber(sc.maskedNumber || `**** **** **** ${sc.last4}`);
+                                    setCardholderName(sc.cardHolderName);
+                                    if (sc.expiryMonth && sc.expiryYear) {
+                                      setExpiryDate(`${String(sc.expiryMonth).padStart(2, "0")} / ${String(sc.expiryYear).slice(-2)}`);
+                                    }
+                                  }}
+                                  className={`text-left p-2.5 rounded-lg border text-xs transition-all cursor-pointer ${
+                                    selectedSavedCardId === sc.id
+                                      ? "border-ink bg-white ring-1 ring-ink"
+                                      : "border-line bg-white/80 hover:border-sand-400"
+                                  }`}
+                                >
+                                  <p className="font-semibold text-ink">
+                                    {sc.brand} •••• {sc.last4}
+                                  </p>
+                                  <p className="text-[11px] text-ink-soft">{sc.cardHolderName}</p>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
                         {/* Card Number */}
                         <div>
                           <label
@@ -1082,13 +1171,57 @@ export function PaymentPage() {
 
                 {/* Continue to Review CTA */}
                 <div className="pt-2">
-                  <Link
-                    href="/review"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      // Save payment method data to localStorage for Review page
+                      try {
+                        const cleanDigits = cardNumber.replace(/\s/g, "");
+                        const last4 = cleanDigits.slice(-4) || "4242";
+                        const brand: "VISA" | "MASTERCARD" | "AMEX" | "MAESTRO" =
+                          cleanDigits.startsWith("5")
+                            ? "MASTERCARD"
+                            : cleanDigits.startsWith("3")
+                            ? "AMEX"
+                            : "VISA";
+                        const paymentData = {
+                          method: selectedMethod,
+                          cardLast4: last4,
+                          cardholderName,
+                          expiryDate: expiryDate === "MM / YY" ? "12/28" : expiryDate,
+                          cardBrand: brand.toLowerCase(),
+                          installment,
+                          billingChoice,
+                          saveCard,
+                        };
+                        localStorage.setItem("sidra_payment_method", JSON.stringify(paymentData));
+
+                        // Save masked card to backend if logged in and saveCard is checked
+                        const token = localStorage.getItem("sidra_access_token");
+                        if (token && selectedMethod === "card" && saveCard && !selectedSavedCardId) {
+                          savePaymentMethodApi(
+                            {
+                              cardHolderName: cardholderName || "Card Holder",
+                              brand,
+                              maskedNumber: `**** **** **** ${last4}`,
+                              expiryMonth: 12,
+                              expiryYear: 2028,
+                              gatewayToken: `tok_${Date.now()}_${last4}`,
+                              defaultMethod: savedCards.length === 0,
+                            },
+                            token
+                          ).catch(() => {});
+                        }
+                      } catch {
+                        // ignore
+                      }
+                      router.push("/review");
+                    }}
                     className="w-full rounded-full bg-ink py-4 text-[14px] font-semibold text-white shadow-md hover:bg-neutral-800 transition-all active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2"
                   >
                     <span>Continue to Review</span>
                     <ArrowRightIcon width={14} height={14} />
-                  </Link>
+                  </button>
                 </div>
 
                 {/* Back to Delivery link */}
