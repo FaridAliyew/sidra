@@ -17,7 +17,16 @@ import { CollectionsMobileFilterDrawer } from "./CollectionsMobileFilterDrawer";
 import { CollectionsProductCard } from "./CollectionsProductCard";
 import { CollectionsPromoBanner } from "./CollectionsPromoBanner";
 import { CollectionsPagination } from "./CollectionsPagination";
-import { fetchProducts, fetchSubCategories } from "@/lib/api/products";
+import {
+  fetchCategoryAdvertisementsApi,
+  fetchFilterOptionsApi,
+  fetchProducts,
+  fetchSortOptionsApi,
+  fetchSubCategories,
+  type BackendAdvertisement,
+  type BackendFilterOptions,
+  type BackendSortOption,
+} from "@/lib/api/products";
 import type { BackendProduct } from "@/lib/api/types";
 import { useCartWishlist } from "@/context/CartWishlistContext";
 
@@ -37,18 +46,43 @@ export function CollectionsPage() {
   // Real backend products state
   const [products, setProducts] = useState<RingProduct[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [filterOptions, setFilterOptions] = useState<BackendFilterOptions | null>(null);
+  const [sortOptions, setSortOptions] = useState<BackendSortOption[]>([]);
+  const [heroBanner, setHeroBanner] = useState<BackendAdvertisement | null>(null);
+  const [heroPills, setHeroPills] = useState(HERO_PILLS);
 
   // Fetch real products from backend and map to RingProduct
   useEffect(() => {
     let isMounted = true;
     async function loadData() {
       try {
-        const [backendProducts, subCategories] = await Promise.all([
+        const [backendProducts, subCategories, fOpts, sOpts, ads] = await Promise.all([
           fetchProducts(),
           fetchSubCategories(),
+          fetchFilterOptionsApi(),
+          fetchSortOptionsApi(),
+          fetchCategoryAdvertisementsApi(),
         ]);
 
         if (!isMounted) return;
+
+        if (fOpts) setFilterOptions(fOpts);
+        if (sOpts?.options?.length) setSortOptions(sOpts.options);
+        if (ads.length > 0) setHeroBanner(ads[0]);
+
+        if (subCategories.length > 0) {
+          const mergedPills = subCategories.slice(0, 7).map((sc, idx) => {
+            const matchedPill = HERO_PILLS.find(
+              (p) => p.name.toLowerCase() === sc.name.toLowerCase()
+            );
+            return {
+              name: sc.name,
+              category: sc.name,
+              image: matchedPill?.image || HERO_PILLS[idx % HERO_PILLS.length].image,
+            };
+          });
+          setHeroPills(mergedPills);
+        }
 
         const subCatMap: Record<number, string> = {};
         subCategories.forEach((sc) => {
@@ -536,6 +570,8 @@ export function CollectionsPage() {
           onTogglePill={handleToggleHeroPill}
           searchQuery={searchQuery}
           resultCount={filteredProducts.length}
+          pills={heroPills}
+          banner={heroBanner}
         />
 
         {/* Main Content Area: Sidebar + Products */}
@@ -550,6 +586,7 @@ export function CollectionsPage() {
                 categoryCounts={categoryCounts}
                 totalCount={products.length}
                 availableCategories={availableCategories}
+                filterOptions={filterOptions}
               />
             </div>
 
@@ -587,9 +624,9 @@ export function CollectionsPage() {
                       className="cursor-pointer rounded-lg border border-line bg-white px-2.5 py-1.5 text-[12px] font-medium text-ink shadow-xs focus:border-sand-400 focus:outline-none"
                     >
                       <option value="relevance">Sort: Relevance</option>
-                      <option value="price-asc">Price: Low to High</option>
-                      <option value="price-desc">Price: High to Low</option>
-                      <option value="newest">Newest</option>
+                      {sortOptions.map((o) => (
+                        <option key={o.code} value={o.code}>{o.label}</option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -635,9 +672,9 @@ export function CollectionsPage() {
                         className="cursor-pointer rounded-lg border border-line bg-white px-2.5 py-1.5 text-[12.5px] font-medium text-ink focus:border-sand-400 focus:outline-none"
                       >
                         <option value="relevance">Relevance</option>
-                        <option value="price-asc">Price: Low to High</option>
-                        <option value="price-desc">Price: High to Low</option>
-                        <option value="newest">Newest</option>
+                        {sortOptions.map((o) => (
+                          <option key={o.code} value={o.code}>{o.label}</option>
+                        ))}
                       </select>
                     </div>
 

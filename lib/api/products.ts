@@ -175,3 +175,82 @@ export function mapBackendProductToRingProduct(raw: any, subCategoryName = "Jewe
     ],
   };
 }
+
+const USER_API = process.env.NEXT_PUBLIC_USER_API_URL || "https://user-api.sidra.gold";
+
+export interface BackendFilterOptions {
+  goldPurities?: { value: string; label: string; count: number }[];
+  priceBrackets?: {
+    id: string;
+    label: string;
+    minPrice: number | null;
+    maxPrice: number | null;
+    count: number;
+  }[];
+  stoneTypes?: { value: string; label: string; count: number }[];
+  price?: { minPrice: number; maxPrice: number };
+}
+
+export interface BackendSortOption {
+  code: string;
+  label: string;
+}
+
+export interface BackendAdvertisement {
+  id?: number;
+  title?: string;
+  description?: string;
+  imageUrl?: string;
+  targetUrl?: string;
+}
+
+export async function fetchFilterOptionsApi(): Promise<BackendFilterOptions | null> {
+  try {
+    const res = await fetch(`${USER_API}/api/v1/filters/options`, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchSortOptionsApi(): Promise<{
+  options: BackendSortOption[];
+  defaultSort?: string;
+} | null> {
+  try {
+    const res = await fetch(`${USER_API}/api/v1/sort/options`, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchCategoryAdvertisementsApi(): Promise<BackendAdvertisement[]> {
+  try {
+    const res = await fetch(`${USER_API}/api/v1/advertisements/page?page=category`, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) return data;
+    }
+    const fallback = await fetch(`${USER_API}/api/v1/advertisements`, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    if (!fallback.ok) return [];
+    const list = await fallback.json();
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}

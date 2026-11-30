@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { BackendFilterOptions } from "@/lib/api/products";
 import { ChevronDownIcon } from "../Icons";
 import { FilterState } from "./types";
 
@@ -11,6 +12,7 @@ type FilterSidebarProps = {
   categoryCounts: Record<string, number>;
   totalCount: number;
   availableCategories?: string[];
+  filterOptions?: BackendFilterOptions | null;
 };
 
 const CATEGORIES = [
@@ -61,11 +63,27 @@ export function CollectionsFilterSidebar({
   categoryCounts,
   totalCount,
   availableCategories,
+  filterOptions,
 }: FilterSidebarProps) {
   const displayCategories =
     availableCategories && availableCategories.length > 0
       ? availableCategories
       : CATEGORIES;
+
+  const displayPriceRanges =
+    filterOptions?.priceBrackets && filterOptions.priceBrackets.length > 0
+      ? filterOptions.priceBrackets.map((b) => ({
+          label: b.label.startsWith("Under") || b.label.startsWith("Over") ? b.label : `$${b.label}`,
+          min: b.minPrice ?? 0,
+          max: b.maxPrice ?? 10000,
+          count: b.count,
+        }))
+      : PRICE_RANGES.map((r) => ({ ...r, count: undefined as number | undefined }));
+
+  const displayGemstones =
+    filterOptions?.stoneTypes && filterOptions.stoneTypes.length > 0
+      ? filterOptions.stoneTypes.map((s) => ({ label: s.label, count: s.count }))
+      : GEMSTONES.map((g) => ({ label: g, count: undefined as number | undefined }));
   // Accordion open/close state
   const [openSections, setOpenSections] = useState({
     category: true,
@@ -231,28 +249,33 @@ export function CollectionsFilterSidebar({
             <div className="mt-3 space-y-3.5">
               {/* Checkboxes */}
               <div className="space-y-2">
-                {PRICE_RANGES.map((r) => {
+                {displayPriceRanges.map((r) => {
                   const checked =
                     filters.minPrice === r.min && filters.maxPrice === r.max;
                   return (
                     <label
                       key={r.label}
-                      className="flex cursor-pointer items-center gap-2.5 text-[13px] text-ink-soft hover:text-ink"
+                      className="flex cursor-pointer items-center justify-between gap-2.5 text-[13px] text-ink-soft hover:text-ink"
                     >
-                      <input
-                        type="radio"
-                        name="price-bracket"
-                        checked={checked}
-                        onChange={() =>
-                          onChange({
-                            ...filters,
-                            minPrice: r.min,
-                            maxPrice: r.max,
-                          })
-                        }
-                        className="size-4 border-line text-ink accent-ink focus:ring-ink"
-                      />
-                      <span>{r.label}</span>
+                      <span className="flex items-center gap-2.5">
+                        <input
+                          type="radio"
+                          name="price-bracket"
+                          checked={checked}
+                          onChange={() =>
+                            onChange({
+                              ...filters,
+                              minPrice: r.min,
+                              maxPrice: r.max,
+                            })
+                          }
+                          className="size-4 border-line text-ink accent-ink focus:ring-ink"
+                        />
+                        <span>{r.label}</span>
+                      </span>
+                      {typeof r.count === "number" && (
+                        <span className="text-[11px] text-muted">{r.count}</span>
+                      )}
                     </label>
                   );
                 })}
@@ -351,22 +374,27 @@ export function CollectionsFilterSidebar({
 
           {openSections.gemstone && (
             <div className="mt-3 space-y-2">
-              {GEMSTONES.map((gem) => {
-                const checked = filters.gemstones.includes(gem);
+              {displayGemstones.map((gem) => {
+                const checked = filters.gemstones.includes(gem.label);
                 return (
                   <label
-                    key={gem}
-                    className="flex cursor-pointer items-center gap-2.5 text-[13px] text-ink-soft hover:text-ink"
+                    key={gem.label}
+                    className="flex cursor-pointer items-center justify-between gap-2.5 text-[13px] text-ink-soft hover:text-ink"
                   >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleGemstone(gem)}
-                      className="size-4 rounded border-line text-ink accent-ink focus:ring-ink"
-                    />
-                    <span className={checked ? "font-semibold text-ink" : ""}>
-                      {gem}
+                    <span className="flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleGemstone(gem.label)}
+                        className="size-4 rounded border-line text-ink accent-ink focus:ring-ink"
+                      />
+                      <span className={checked ? "font-semibold text-ink" : ""}>
+                        {gem.label}
+                      </span>
                     </span>
+                    {typeof gem.count === "number" && (
+                      <span className="text-[11px] text-muted">{gem.count}</span>
+                    )}
                   </label>
                 );
               })}

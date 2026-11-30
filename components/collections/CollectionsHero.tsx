@@ -8,11 +8,23 @@ import { HERO_PILLS } from "./data";
 
 import { FilterState } from "./types";
 
+type HeroPillItem = {
+  name: string;
+  category?: string;
+  image: any;
+};
+
 type CollectionsHeroProps = {
   filters: FilterState;
   onTogglePill: (pillName: string, category?: string) => void;
   searchQuery?: string | null;
   resultCount?: number;
+  pills?: HeroPillItem[];
+  banner?: {
+    title?: string;
+    description?: string;
+    imageUrl?: string;
+  } | null;
 };
 
 export function CollectionsHero({
@@ -20,17 +32,21 @@ export function CollectionsHero({
   onTogglePill,
   searchQuery,
   resultCount,
+  pills,
+  banner,
 }: CollectionsHeroProps) {
+  const displayPills = pills && pills.length > 0 ? pills : HERO_PILLS;
   return (
     <section className="relative overflow-hidden bg-cream-200 border-b border-line/60">
       {/* Background Image: stacked rings photo */}
       <div className="absolute inset-0 h-full w-full">
         <Image
-          src={heroSecImg}
-          alt="Sidra Rings Collection"
+          src={banner?.imageUrl || heroSecImg}
+          alt={banner?.title || "Sidra Rings Collection"}
           fill
           priority
           sizes="100vw"
+          unoptimized={Boolean(banner?.imageUrl)}
           className="object-cover object-[78%_center] sm:object-[72%_center] md:object-[68%_center] lg:object-[60%_center]"
         />
         {/* Soft radial & linear gradient to ensure text readability */}
@@ -89,10 +105,10 @@ export function CollectionsHero({
           ) : (
             <>
               <h1 className="font-serif text-4xl tracking-tight text-ink sm:text-5xl lg:text-[56px] leading-[1.05]">
-                Rings
+                {banner?.title || "Rings"}
               </h1>
               <p className="mt-2.5 text-[13.5px] leading-relaxed text-ink-soft sm:text-[14.5px]">
-                Symbols of love, style and every beautiful tomorrow. Discover rings for every moment and every story.
+                {banner?.description || "Symbols of love, style and every beautiful tomorrow. Discover rings for every moment and every story."}
               </p>
             </>
           )}
@@ -100,7 +116,7 @@ export function CollectionsHero({
 
         {!searchQuery && (
           <div className="mt-6 hidden flex-wrap items-center gap-2.5 sm:gap-3 md:flex">
-            {HERO_PILLS.map((pill) => {
+            {displayPills.map((pill) => {
               const isActive =
                 (pill.category && filters.categories.includes(pill.category)) ||
                 (pill.name === "Diamond" && filters.gemstones.includes("Diamond"));
