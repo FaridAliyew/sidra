@@ -57,10 +57,6 @@ export function OrdersView({ orders = ORDERS }: { orders?: Order[] }) {
     if (action === "details") router.push(`/account/orders/${order.id}`);
     if (action === "track") router.push(`/account/orders/${order.id}/track`);
     if (action === "cancel") router.push(`/account/orders/${order.id}/cancel`);
-    if (action === "return-start" || action === "return-item") {
-      const numericId = order.id.replace(/[^0-9]/g, "");
-      router.push(`/return/start-return?orderId=${numericId}`);
-    }
   };
 
   return (
