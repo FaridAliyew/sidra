@@ -24,6 +24,7 @@ interface Step2Props {
   onContinue: (reason: string, note: string) => void;
   isLoading?: boolean;
   items?: ReturnItemView[];
+  orderNumber?: string;
 }
 
 export function Step2Reason({
@@ -32,11 +33,12 @@ export function Step2Reason({
   onContinue,
   isLoading = false,
   items,
+  orderNumber,
 }: Step2Props) {
   const [selectedReason, setSelectedReason] = useState("size");
   const [note, setNote] = useState("");
 
-  const sourceItems = items && items.length > 0 ? items : ORDER_ITEMS;
+  const sourceItems = items || [];
   const activeItems = sourceItems.filter((item) =>
     selectedItems.includes(item.id)
   );
@@ -238,7 +240,7 @@ export function Step2Reason({
           <div className="space-y-2 text-xs text-muted pt-1">
             <div className="flex items-center gap-2">
               <PackageIcon className="w-3.5 h-3.5 text-ink" />
-              <span>{ORDER_DATA.orderNumber}</span>
+              <span>{orderNumber || ORDER_DATA.orderNumber}</span>
             </div>
             <p className="text-[11px] pl-5.5">Placed on {ORDER_DATA.placedDate}</p>
 

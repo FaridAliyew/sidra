@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
+import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
@@ -10,6 +11,10 @@ import {
   AlertCircleIcon,
   CheckIcon,
   InfoIcon,
+  LockIcon,
+  PackageIcon,
+  ArrowRightIcon,
+  RotateCcwIcon,
 } from "@/components/Icons";
 
 // 1. Shared (Ortaq) komponentlər
@@ -44,27 +49,42 @@ export type ReturnStep = 1 | 2 | 3 | 4 | 5 | 6;
 export default function StartReturnPage() {
   const { currentUser, isReady } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
+
+  // Read orderId from URL query (?orderId=123 or ?order=123)
+  const queryOrder = searchParams.get("orderId") || searchParams.get("order");
 
   const [currentStep, setCurrentStep] = useState<ReturnStep>(1);
-  const [selectedItems, setSelectedItems] = useState<string[]>(["item-ring"]);
+  const [selectedItems, setSelectedItems] = useState<string[]>([]);
   const [selectedMethod, setSelectedMethod] = useState("courier");
   const [pickupDate, setPickupDate] = useState("Fri, 12 Sep 2026");
   const [timeSlot, setTimeSlot] = useState("10:00 - 14:00");
 
   // Real backend state
-  const [returnId, setReturnId] = useState<string>("RET-219804");
-  const [orderId, setOrderId] = useState<number>(281990);
+  const [orderId, setOrderId] = useState<number | null>(() => {
+    if (queryOrder) {
+      const parsed = parseInt(queryOrder.replace(/[^0-9]/g, ""), 10);
+      return isNaN(parsed) ? null : parsed;
+    }
+    return null;
+  });
+  const [orderInput, setOrderInput] = useState<string>(queryOrder || "");
+  const [returnId, setReturnId] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isFetchingItems, setIsFetchingItems] = useState(false);
+  const [isAuthError, setIsAuthError] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [apiSuccess, setApiSuccess] = useState<string | null>(null);
   const [loadedItems, setLoadedItems] = useState<ReturnItemView[]>([]);
+  const [hasAttemptedFetch, setHasAttemptedFetch] = useState(false);
 
   // Fetch real items from backend on mount or when orderId changes
   const loadItemsFromBackend = async (targetOrderId: number) => {
     setIsFetchingItems(true);
     setApiError(null);
     setApiSuccess(null);
+    setIsAuthError(false);
+    setHasAttemptedFetch(true);
 
     const res = await fetchReturnableItemsApi(targetOrderId);
     if (res.success && res.data && res.data.length > 0) {
@@ -79,26 +99,51 @@ export default function StartReturnPage() {
         eligible: item.eligible !== false,
       }));
       setLoadedItems(mapped);
+      // Auto-select first item
       if (mapped.length > 0) {
         setSelectedItems([mapped[0].id]);
       }
-      setApiSuccess(`Sifariş #${targetOrderId} məhsulları backend-dən uğurla gətirildi.`);
+      setApiSuccess(`Sifariş #${targetOrderId} üçün ${mapped.length} məhsul uğurla tapıldı.`);
     } else {
+      setLoadedItems([]);
+      setSelectedItems([]);
       if (!res.success) {
-        setApiError(res.error || "Məhsulları gətirmək mümkün olmadı.");
+        if (
+          res.error?.includes("401") ||
+          res.error?.toLowerCase().includes("unauthorized") ||
+          res.error?.toLowerCase().includes("token")
+        ) {
+          setIsAuthError(true);
+        } else {
+          setApiError(res.error || "Məhsulları gətirmək mümkün olmadı.");
+        }
       }
     }
     setIsFetchingItems(false);
   };
 
   useEffect(() => {
-    loadItemsFromBackend(orderId);
+    if (orderId) {
+      loadItemsFromBackend(orderId);
+    }
   }, [orderId]);
 
   // Hər səhifə açılanda və ya steplər (1-6) dəyişdikdə avtomatik yuxarı sürüşdürürük
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, [currentStep]);
+
+  const handleLookupOrder = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = orderInput.trim().replace(/[^0-9]/g, "");
+    if (!clean) {
+      setApiError("Zəhmət olmasa düzgün Sifariş ID daxil edin.");
+      return;
+    }
+    const num = parseInt(clean, 10);
+    setOrderId(num);
+    router.replace(`/return/start-return?orderId=${num}`);
+  };
 
   const toggleItem = (id: string) => {
     setSelectedItems((prev) =>
@@ -108,6 +153,11 @@ export default function StartReturnPage() {
 
   // 1. Step 1 -> Step 2 (Create Return Draft API)
   const handleStep1Continue = async () => {
+    if (!orderId) {
+      setApiError("Sifariş tapılmadı.");
+      return;
+    }
+
     setIsSubmitting(true);
     setApiError(null);
     setApiSuccess(null);
@@ -129,7 +179,7 @@ export default function StartReturnPage() {
 
     if (!res.success) {
       setApiError(`Qaytarma qaralaması yaradıla bilmədi: ${res.error}`);
-      return; // XƏTA VARSA DAYANIR, STEP 2-yə KEÇMİR!
+      return;
     }
 
     if (res.data?.returnId) {
@@ -162,7 +212,7 @@ export default function StartReturnPage() {
 
     if (!res.success) {
       setApiError(`Qaytarma səbəbini qeyd etmək mümkün olmadı: ${res.error}`);
-      return; // XƏTA VARSA DAYANIR, STEP 3-ə KEÇMİR!
+      return;
     }
 
     setCurrentStep(3);
@@ -182,7 +232,7 @@ export default function StartReturnPage() {
     if (!methodRes.success) {
       setIsSubmitting(false);
       setApiError(`Qaytarma üsulu xətası: ${methodRes.error}`);
-      return; // XƏTA VARSA DAYANIR, STEP 4-ə KEÇMİR!
+      return;
     }
 
     if (selectedMethod === "courier") {
@@ -196,7 +246,7 @@ export default function StartReturnPage() {
       if (!courierRes.success) {
         setIsSubmitting(false);
         setApiError(`Kuryer təyini xətası: ${courierRes.error}`);
-        return; // XƏTA VARSA DAYANIR!
+        return;
       }
     }
 
@@ -214,7 +264,7 @@ export default function StartReturnPage() {
 
     if (!res.success) {
       setApiError(`Qaytarmanı təsdiqləmək mümkün olmadı: ${res.error}`);
-      return; // XƏTA VARSA DAYANIR!
+      return;
     }
 
     if (res.data?.rmaNumber) {
@@ -254,7 +304,7 @@ export default function StartReturnPage() {
   // Auth yüklənənə qədər səhifəni saxlayırıq
   if (!isReady) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-cream-100">
+      <div className="min-h-screen flex items-center justify-center bg-[#faf6f1]">
         <div className="size-8 rounded-full border-2 border-ink border-t-transparent animate-spin" />
       </div>
     );
@@ -283,6 +333,7 @@ export default function StartReturnPage() {
                   title={STEP_CONFIG[currentStep as 1 | 2 | 3 | 4].title}
                   subtitle={STEP_CONFIG[currentStep as 1 | 2 | 3 | 4].subtitle}
                   stepName={STEP_CONFIG[currentStep as 1 | 2 | 3 | 4].stepName}
+                  orderNumber={orderId ? `Order #${orderId}` : undefined}
                   onBack={STEP_CONFIG[currentStep as 1 | 2 | 3 | 4].onBack}
                 />
               )}
@@ -296,7 +347,7 @@ export default function StartReturnPage() {
                     <div className="flex items-start gap-2.5">
                       <AlertCircleIcon className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                       <div>
-                        <p className="font-semibold text-rose-950">Backend Xətası:</p>
+                        <p className="font-semibold text-rose-950">Backend Məlumatı:</p>
                         <p className="mt-0.5 text-rose-800 leading-relaxed font-mono text-[11px]">
                           {apiError}
                         </p>
@@ -329,93 +380,212 @@ export default function StartReturnPage() {
                   </div>
                 )}
 
-                {currentStep <= 4 && (
-                  <StepIndicator currentStep={currentStep} />
-                )}
+                {/* --- AUTHENTICATION REQUIRED STATE --- */}
+                {isAuthError ? (
+                  <div className="rounded-sm border border-[#d5c7b5] bg-white p-8 sm:p-12 text-center max-w-xl mx-auto my-8 space-y-4 shadow-2xs">
+                    <div className="size-14 rounded-full bg-sand-100 text-ink mx-auto flex items-center justify-center border border-[#d5c7b5]">
+                      <LockIcon className="w-6 h-6 text-[#b87333]" />
+                    </div>
+                    <h3 className="font-serif text-xl sm:text-2xl text-ink">
+                      Daxil Olmaq Tələb Olunur
+                    </h3>
+                    <p className="text-xs sm:text-sm text-muted leading-relaxed">
+                      Sifarişlərinizi idarə etmək və qaytarma prosesinə başlamaq üçün şəxsi kabinetinizə daxil olmalısınız.
+                    </p>
+                    <div className="pt-3 flex flex-wrap justify-center gap-3">
+                      <Link
+                        href={`/sign-in?redirect=${encodeURIComponent(typeof window !== "undefined" ? window.location.pathname + window.location.search : "/return/start-return")}`}
+                        className="px-6 py-2.5 bg-ink text-white rounded-sm text-xs sm:text-sm font-medium hover:bg-ink-soft transition shadow-2xs"
+                      >
+                        Daxil Olun
+                      </Link>
+                      <Link
+                        href="/join"
+                        className="px-6 py-2.5 border border-line bg-white text-ink rounded-sm text-xs sm:text-sm font-medium hover:bg-[#faf6f1] transition"
+                      >
+                        Qeydiyyatdan Keçin
+                      </Link>
+                    </div>
+                  </div>
+                ) : !orderId ? (
+                  /* --- NO ORDER SELECTED / LOOKUP STATE --- */
+                  <div className="rounded-sm border border-[#d5c7b5] bg-white p-8 sm:p-12 text-center max-w-xl mx-auto my-8 space-y-5 shadow-2xs">
+                    <div className="size-14 rounded-full bg-sand-100 text-ink mx-auto flex items-center justify-center border border-[#d5c7b5]">
+                      <PackageIcon className="w-6 h-6 text-[#b87333]" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <h3 className="font-serif text-xl sm:text-2xl text-ink">
+                        Qaytarmaq Üçün Sifariş Seçin
+                      </h3>
+                      <p className="text-xs sm:text-sm text-muted leading-relaxed">
+                        Qaytarma prosesinə başlamaq üçün sifarişlərinizdən birini seçin və ya Sifariş ID nömrəsini daxil edin.
+                      </p>
+                    </div>
 
-                {/* Addım 1: Məhsul Seçimi */}
-                {currentStep === 1 && (
-                  <Step1SelectItems
-                    selectedItems={selectedItems}
-                    onToggleItem={toggleItem}
-                    onContinue={handleStep1Continue}
-                    isLoading={isSubmitting || isFetchingItems}
-                    items={loadedItems}
-                    orderNumber={`Order #${orderId}`}
-                  />
-                )}
+                    <form onSubmit={handleLookupOrder} className="flex flex-col sm:flex-row gap-2.5 max-w-md mx-auto pt-2">
+                      <input
+                        type="text"
+                        placeholder="Məsələn: 281990"
+                        value={orderInput}
+                        onChange={(e) => setOrderInput(e.target.value)}
+                        className="flex-1 px-3.5 py-2.5 border border-[#d5c7b5] rounded-sm text-xs sm:text-sm outline-none focus:border-ink bg-[#fefdfb]"
+                      />
+                      <button
+                        type="submit"
+                        className="px-5 py-2.5 bg-ink text-white text-xs sm:text-sm font-medium rounded-sm hover:bg-ink-soft cursor-pointer transition shadow-2xs shrink-0"
+                      >
+                        Sifarişi Yoxla
+                      </button>
+                    </form>
 
-                {/* Addım 2: Qaytarma Səbəbi */}
-                {currentStep === 2 && (
-                  <Step2Reason
-                    selectedItems={selectedItems}
-                    onBack={() => {
-                      setApiError(null);
-                      setCurrentStep(1);
-                    }}
-                    onContinue={handleStep2Continue}
-                    isLoading={isSubmitting}
-                    items={loadedItems}
-                  />
-                )}
+                    <div className="pt-4 border-t border-line/60">
+                      <Link
+                        href="/account/orders"
+                        className="text-xs font-medium text-ink hover:text-[#b87333] transition inline-flex items-center gap-1.5 underline"
+                      >
+                        <span>Sifarişlərim bölməsinə keç</span>
+                        <ArrowRightIcon className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
+                  </div>
+                ) : isFetchingItems ? (
+                  /* --- LOADING STATE --- */
+                  <div className="rounded-sm border border-[#d5c7b5] bg-white p-12 text-center max-w-xl mx-auto my-8 space-y-4 shadow-2xs">
+                    <div className="size-8 rounded-full border-2 border-ink border-t-transparent animate-spin mx-auto" />
+                    <p className="text-xs sm:text-sm text-muted font-medium">
+                      Sifariş #{orderId} üzrə qaytarıla bilən məhsullar gətirilir...
+                    </p>
+                  </div>
+                ) : loadedItems.length === 0 && hasAttemptedFetch ? (
+                  /* --- NO RETURNABLE ITEMS FOUND --- */
+                  <div className="rounded-sm border border-[#d5c7b5] bg-white p-8 sm:p-12 text-center max-w-xl mx-auto my-8 space-y-4 shadow-2xs">
+                    <div className="size-14 rounded-full bg-amber-50 text-amber-800 mx-auto flex items-center justify-center border border-amber-200">
+                      <AlertCircleIcon className="w-6 h-6 text-amber-600" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <h3 className="font-serif text-xl sm:text-2xl text-ink">
+                        Qaytarıla Bilən Məhsul Tapılmadı
+                      </h3>
+                      <p className="text-xs sm:text-sm text-muted leading-relaxed">
+                        Sifariş #{orderId} üzrə qaytarma şərtlərinə uyğun heç bir məhsul tapılmadı və ya 30 günlük qaytarma müddəti başa çatıb.
+                      </p>
+                    </div>
+                    <div className="pt-3 flex flex-wrap justify-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOrderId(null);
+                          setOrderInput("");
+                          setHasAttemptedFetch(false);
+                          router.replace("/return/start-return");
+                        }}
+                        className="px-6 py-2.5 bg-ink text-white rounded-sm text-xs sm:text-sm font-medium hover:bg-ink-soft transition shadow-2xs cursor-pointer"
+                      >
+                        Başqa Sifariş Yoxla
+                      </button>
+                      <Link
+                        href="/account/orders"
+                        className="px-6 py-2.5 border border-line bg-white text-ink rounded-sm text-xs sm:text-sm font-medium hover:bg-[#faf6f1] transition"
+                      >
+                        Sifarişlərimə Qayıt
+                      </Link>
+                    </div>
+                  </div>
+                ) : (
+                  /* --- REAL 6-STEP RETURN FLOW --- */
+                  <>
+                    {currentStep <= 4 && (
+                      <StepIndicator currentStep={currentStep} />
+                    )}
 
-                {/* Addım 3: Qaytarma Üsulu */}
-                {currentStep === 3 && (
-                  <Step3ReturnMethod
-                    selectedItems={selectedItems}
-                    selectedMethod={selectedMethod}
-                    onSelectMethod={setSelectedMethod}
-                    pickupDate={pickupDate}
-                    onSelectDate={setPickupDate}
-                    timeSlot={timeSlot}
-                    onSelectTimeSlot={setTimeSlot}
-                    onBack={() => {
-                      setApiError(null);
-                      setCurrentStep(2);
-                    }}
-                    onContinue={handleStep3Continue}
-                    isLoading={isSubmitting}
-                    items={loadedItems}
-                  />
-                )}
+                    {/* Addım 1: Məhsul Seçimi */}
+                    {currentStep === 1 && (
+                      <Step1SelectItems
+                        selectedItems={selectedItems}
+                        onToggleItem={toggleItem}
+                        onContinue={handleStep1Continue}
+                        isLoading={isSubmitting || isFetchingItems}
+                        items={loadedItems}
+                        orderNumber={`Order #${orderId}`}
+                      />
+                    )}
 
-                {/* Addım 4: Yekun Təsdiq */}
-                {currentStep === 4 && (
-                  <Step4ReviewConfirm
-                    selectedItems={selectedItems}
-                    selectedMethod={selectedMethod}
-                    pickupDate={pickupDate}
-                    timeSlot={timeSlot}
-                    onEditStep={(step) => {
-                      setApiError(null);
-                      setCurrentStep(step as ReturnStep);
-                    }}
-                    onBack={() => {
-                      setApiError(null);
-                      setCurrentStep(3);
-                    }}
-                    onConfirm={handleStep4Confirm}
-                    isLoading={isSubmitting}
-                    items={loadedItems}
-                  />
-                )}
+                    {/* Addım 2: Qaytarma Səbəbi */}
+                    {currentStep === 2 && (
+                      <Step2Reason
+                        selectedItems={selectedItems}
+                        onBack={() => {
+                          setApiError(null);
+                          setCurrentStep(1);
+                        }}
+                        onContinue={handleStep2Continue}
+                        isLoading={isSubmitting}
+                        items={loadedItems}
+                        orderNumber={`Order #${orderId}`}
+                      />
+                    )}
 
-                {/* Addım 5: Təsdiq və QR Kod (Confirmation) */}
-                {currentStep === 5 && (
-                  <Step5Confirmation
-                    onTrackReturn={() => setCurrentStep(6)}
-                    orderNumber={`Order #${orderId}`}
-                    returnId={returnId}
-                  />
-                )}
+                    {/* Addım 3: Qaytarma Üsulu */}
+                    {currentStep === 3 && (
+                      <Step3ReturnMethod
+                        selectedItems={selectedItems}
+                        selectedMethod={selectedMethod}
+                        onSelectMethod={setSelectedMethod}
+                        pickupDate={pickupDate}
+                        onSelectDate={setPickupDate}
+                        timeSlot={timeSlot}
+                        onSelectTimeSlot={setTimeSlot}
+                        onBack={() => {
+                          setApiError(null);
+                          setCurrentStep(2);
+                        }}
+                        onContinue={handleStep3Continue}
+                        isLoading={isSubmitting}
+                        items={loadedItems}
+                        orderNumber={`Order #${orderId}`}
+                      />
+                    )}
 
-                {/* Addım 6: Canlı İzləmə və Tarixçə (Live Tracking) */}
-                {currentStep === 6 && (
-                  <Step6Tracking
-                    onBackToConfirmation={() => setCurrentStep(5)}
-                    orderNumber={`Order #${orderId}`}
-                    returnId={returnId}
-                  />
+                    {/* Addım 4: Yekun Təsdiq */}
+                    {currentStep === 4 && (
+                      <Step4ReviewConfirm
+                        selectedItems={selectedItems}
+                        selectedMethod={selectedMethod}
+                        pickupDate={pickupDate}
+                        timeSlot={timeSlot}
+                        onEditStep={(step) => {
+                          setApiError(null);
+                          setCurrentStep(step as ReturnStep);
+                        }}
+                        onBack={() => {
+                          setApiError(null);
+                          setCurrentStep(3);
+                        }}
+                        onConfirm={handleStep4Confirm}
+                        isLoading={isSubmitting}
+                        items={loadedItems}
+                        orderNumber={`Order #${orderId}`}
+                      />
+                    )}
+
+                    {/* Addım 5: Təsdiq və QR Kod (Confirmation) */}
+                    {currentStep === 5 && (
+                      <Step5Confirmation
+                        onTrackReturn={() => setCurrentStep(6)}
+                        orderNumber={`Order #${orderId}`}
+                        returnId={returnId}
+                      />
+                    )}
+
+                    {/* Addım 6: Canlı İzləmə və Tarixçə (Live Tracking) */}
+                    {currentStep === 6 && (
+                      <Step6Tracking
+                        onBackToConfirmation={() => setCurrentStep(5)}
+                        orderNumber={`Order #${orderId}`}
+                        returnId={returnId}
+                      />
+                    )}
+                  </>
                 )}
 
                 {/* Ortaq Promo Banner */}

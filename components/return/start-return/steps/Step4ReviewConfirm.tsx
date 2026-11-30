@@ -27,6 +27,7 @@ interface Step4Props {
   onConfirm: () => void;
   isLoading?: boolean;
   items?: ReturnItemView[];
+  orderNumber?: string;
 }
 
 export function Step4ReviewConfirm({
@@ -39,10 +40,11 @@ export function Step4ReviewConfirm({
   onConfirm,
   isLoading = false,
   items,
+  orderNumber,
 }: Step4Props) {
   const [isAgreed, setIsAgreed] = useState(true);
 
-  const sourceItems = items && items.length > 0 ? items : ORDER_ITEMS;
+  const sourceItems = items || [];
   const activeItems = sourceItems.filter((item) =>
     selectedItems.includes(item.id)
   );

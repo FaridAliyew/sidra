@@ -31,6 +31,7 @@ interface Step3Props {
   onContinue: () => void;
   isLoading?: boolean;
   items?: ReturnItemView[];
+  orderNumber?: string;
 }
 
 export function Step3ReturnMethod({
@@ -45,8 +46,9 @@ export function Step3ReturnMethod({
   onContinue,
   isLoading = false,
   items,
+  orderNumber,
 }: Step3Props) {
-  const sourceItems = items && items.length > 0 ? items : ORDER_ITEMS;
+  const sourceItems = items || [];
   const activeItems = sourceItems.filter((item) =>
     selectedItems.includes(item.id)
   );

@@ -9,6 +9,7 @@ interface StartReturnHeroProps {
   subtitle?: string;
   badgeText?: string;
   stepName?: string;
+  orderNumber?: string;
   onBack?: () => void;
 }
 
@@ -16,6 +17,7 @@ export function StartReturnHero({
   title,
   subtitle,
   stepName,
+  orderNumber,
   onBack,
 }: StartReturnHeroProps) {
   return (
@@ -52,7 +54,7 @@ export function StartReturnHero({
           </Link>
           <span aria-hidden="true">&gt;</span>
           <span className="text-muted hover:text-ink transition-colors cursor-pointer">
-            {ORDER_DATA.orderNumber}
+            {orderNumber || ORDER_DATA.orderNumber}
           </span>
           <span aria-hidden="true">&gt;</span>
           {onBack ? (

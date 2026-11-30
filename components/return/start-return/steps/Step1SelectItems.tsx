@@ -23,6 +23,18 @@ export interface ReturnItemView {
   eligible?: boolean;
 }
 
+export interface ReturnOrderMeta {
+  orderNumber?: string;
+  placedDate?: string;
+  deliveredDate?: string;
+  deliveryAddress?: {
+    name?: string;
+    line1?: string;
+    line2?: string;
+  };
+  returnEligibleUntil?: string;
+}
+
 interface Step1Props {
   selectedItems: string[];
   onToggleItem: (id: string) => void;
@@ -30,6 +42,7 @@ interface Step1Props {
   isLoading?: boolean;
   items?: ReturnItemView[];
   orderNumber?: string;
+  orderMeta?: ReturnOrderMeta;
 }
 
 export function Step1SelectItems({
@@ -38,9 +51,15 @@ export function Step1SelectItems({
   onContinue,
   isLoading = false,
   items,
-  orderNumber = ORDER_DATA.orderNumber,
+  orderNumber,
+  orderMeta,
 }: Step1Props) {
-  const displayItems = items && items.length > 0 ? items : ORDER_ITEMS;
+  const displayItems = items || [];
+  const activeOrderNum = orderNumber || orderMeta?.orderNumber || ORDER_DATA.orderNumber;
+  const activePlaced = orderMeta?.placedDate || ORDER_DATA.placedDate;
+  const activeDelivered = orderMeta?.deliveredDate || ORDER_DATA.deliveredDate;
+  const activeAddress = orderMeta?.deliveryAddress || ORDER_DATA.deliveryAddress;
+  const activeEligibleUntil = orderMeta?.returnEligibleUntil || ORDER_DATA.returnEligibleUntil;
   return (
     <div className="space-y-6 sm:space-y-8">
       {/* --- ORDER SUMMARY CARD --- */}
@@ -56,15 +75,15 @@ export function Step1SelectItems({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 pt-1">
           {/* Sol sütun: Sifariş nömrəsi, Çatdırılma və Ünvan (alt-alta) */}
           <div className="space-y-4 md:pr-6">
-            {/* Order Card info: Order #SID-281990 və altında Placed on tarixi */}
+            {/* Order Card info */}
             <div className="flex items-start gap-2.5">
               <PackageIcon className="w-4 h-4 text-ink shrink-0 mt-0.5" />
               <div className="space-y-0.5">
                 <p className="font-semibold text-xs sm:text-sm text-ink leading-tight">
-                  {ORDER_DATA.orderNumber}
+                  {activeOrderNum}
                 </p>
                 <p className="text-[11px] sm:text-xs text-muted">
-                  Placed on {ORDER_DATA.placedDate}
+                  Placed on {activePlaced}
                 </p>
               </div>
             </div>
@@ -75,7 +94,7 @@ export function Step1SelectItems({
               <div>
                 <p className="font-medium text-xs text-ink">Delivered on</p>
                 <p className="text-[11px] sm:text-xs text-muted mt-0.5">
-                  {ORDER_DATA.deliveredDate}
+                  {activeDelivered}
                 </p>
               </div>
             </div>
@@ -86,14 +105,16 @@ export function Step1SelectItems({
               <div>
                 <p className="font-medium text-xs text-ink">Delivery Address</p>
                 <p className="text-[11px] sm:text-xs text-ink-soft mt-0.5 font-medium">
-                  {ORDER_DATA.deliveryAddress.name}
+                  {activeAddress.name || "Customer"}
                 </p>
                 <p className="text-[11px] sm:text-xs text-muted">
-                  {ORDER_DATA.deliveryAddress.line1}
+                  {activeAddress.line1}
                 </p>
-                <p className="text-[11px] sm:text-xs text-muted">
-                  {ORDER_DATA.deliveryAddress.line2}
-                </p>
+                {activeAddress.line2 && (
+                  <p className="text-[11px] sm:text-xs text-muted">
+                    {activeAddress.line2}
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -116,7 +137,7 @@ export function Step1SelectItems({
               <div>
                 <p className="font-medium text-xs text-ink">Return eligible</p>
                 <p className="text-[11px] sm:text-xs text-muted mt-0.5 max-w-sm">
-                  You can return item(s) until {ORDER_DATA.returnEligibleUntil}.
+                  You can return item(s) until {activeEligibleUntil}.
                 </p>
               </div>
             </div>
