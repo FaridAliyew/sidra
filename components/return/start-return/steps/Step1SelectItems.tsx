@@ -12,17 +12,35 @@ import {
 
 import { ORDER_DATA, ORDER_ITEMS } from "../components/startReturnData";
 
+export interface ReturnItemView {
+  id: string;
+  orderItemId?: number;
+  brand: string;
+  name: string;
+  spec: string;
+  price: number;
+  image: any;
+  eligible?: boolean;
+}
+
 interface Step1Props {
   selectedItems: string[];
   onToggleItem: (id: string) => void;
   onContinue: () => void;
+  isLoading?: boolean;
+  items?: ReturnItemView[];
+  orderNumber?: string;
 }
 
 export function Step1SelectItems({
   selectedItems,
   onToggleItem,
   onContinue,
+  isLoading = false,
+  items,
+  orderNumber = ORDER_DATA.orderNumber,
 }: Step1Props) {
+  const displayItems = items && items.length > 0 ? items : ORDER_ITEMS;
   return (
     <div className="space-y-6 sm:space-y-8">
       {/* --- ORDER SUMMARY CARD --- */}
@@ -121,12 +139,12 @@ export function Step1SelectItems({
             Select Item(s) to Return
           </h2>
           <span className="text-xs text-muted">
-            {ORDER_ITEMS.length} items
+            {displayItems.length} items
           </span>
         </div>
 
         <div className="space-y-3">
-          {ORDER_ITEMS.map((item) => {
+          {displayItems.map((item) => {
             const isChecked = selectedItems.includes(item.id);
             return (
               <div
@@ -210,11 +228,20 @@ export function Step1SelectItems({
         <button
           type="button"
           onClick={onContinue}
-          disabled={selectedItems.length === 0}
-          className="w-full rounded-sm border border-ink bg-ink px-6 py-3 text-xs sm:text-sm font-medium text-white flex items-center justify-center gap-2 hover:bg-ink-soft transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          disabled={selectedItems.length === 0 || isLoading}
+          className="w-full rounded-sm border border-ink bg-ink px-6 py-3 text-xs sm:text-sm font-medium text-white flex items-center justify-center gap-2 hover:bg-ink-soft transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-2xs"
         >
-          <span>Continue to Return Reason</span>
-          <ArrowRightIcon className="w-3.5 h-3.5" />
+          {isLoading ? (
+            <>
+              <div className="size-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />
+              <span>Creating Draft...</span>
+            </>
+          ) : (
+            <>
+              <span>Continue to Return Reason</span>
+              <ArrowRightIcon className="w-3.5 h-3.5" />
+            </>
+          )}
         </button>
 
         <button

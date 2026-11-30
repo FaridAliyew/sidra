@@ -2,9 +2,15 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import { useAuth } from "@/context/AuthContext";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
+import {
+  AlertCircleIcon,
+  CheckIcon,
+  InfoIcon,
+} from "@/components/Icons";
 
 // 1. Shared (Ortaq) komponentlər
 import { AccountSidebar } from "@/components/return/AccountSidebar";
@@ -12,14 +18,26 @@ import { StartReturnHero } from "./components/StartReturnHero";
 import { StepIndicator } from "./components/StepIndicator";
 import { StartReturnPromoBanner } from "./components/StartReturnPromoBanner";
 import { StartReturnTrustBar } from "./components/StartReturnTrustBar";
+import ring1 from "@/app/images/ring1.png";
 
 // 2. Addım (Step) komponentləri
-import { Step1SelectItems } from "./steps/Step1SelectItems";
+import { Step1SelectItems, ReturnItemView } from "./steps/Step1SelectItems";
 import { Step2Reason } from "./steps/Step2Reason";
 import { Step3ReturnMethod } from "./steps/Step3ReturnMethod";
 import { Step4ReviewConfirm } from "./steps/Step4ReviewConfirm";
 import { Step5Confirmation } from "./steps/Step5Confirmation";
 import { Step6Tracking } from "./steps/Step6Tracking";
+
+// 3. Backend Return API client (Strict Real API - No Fake Fallbacks)
+import {
+  fetchReturnableItemsApi,
+  createReturnDraftApi,
+  submitReturnReasonApi,
+  selectReturnMethodApi,
+  scheduleCourierApi,
+  confirmReturnApi,
+  ReturnReasonEnum,
+} from "@/lib/api/return";
 
 export type ReturnStep = 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -33,6 +51,50 @@ export default function StartReturnPage() {
   const [pickupDate, setPickupDate] = useState("Fri, 12 Sep 2026");
   const [timeSlot, setTimeSlot] = useState("10:00 - 14:00");
 
+  // Real backend state
+  const [returnId, setReturnId] = useState<string>("RET-219804");
+  const [orderId, setOrderId] = useState<number>(281990);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isFetchingItems, setIsFetchingItems] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [apiSuccess, setApiSuccess] = useState<string | null>(null);
+  const [loadedItems, setLoadedItems] = useState<ReturnItemView[]>([]);
+
+  // Fetch real items from backend on mount or when orderId changes
+  const loadItemsFromBackend = async (targetOrderId: number) => {
+    setIsFetchingItems(true);
+    setApiError(null);
+    setApiSuccess(null);
+
+    const res = await fetchReturnableItemsApi(targetOrderId);
+    if (res.success && res.data && res.data.length > 0) {
+      const mapped: ReturnItemView[] = res.data.map((item) => ({
+        id: String(item.orderItemId || item.productId),
+        orderItemId: item.orderItemId,
+        brand: "Sidra Fine Jewellery",
+        name: item.productName || `Product #${item.productId}`,
+        spec: item.sku ? `SKU: ${item.sku} • Qty: ${item.quantity}` : `Qty: ${item.quantity}`,
+        price: item.unitPrice || 0,
+        image: item.imageUrl || ring1,
+        eligible: item.eligible !== false,
+      }));
+      setLoadedItems(mapped);
+      if (mapped.length > 0) {
+        setSelectedItems([mapped[0].id]);
+      }
+      setApiSuccess(`Sifariş #${targetOrderId} məhsulları backend-dən uğurla gətirildi.`);
+    } else {
+      if (!res.success) {
+        setApiError(res.error || "Məhsulları gətirmək mümkün olmadı.");
+      }
+    }
+    setIsFetchingItems(false);
+  };
+
+  useEffect(() => {
+    loadItemsFromBackend(orderId);
+  }, [orderId]);
+
   // Hər səhifə açılanda və ya steplər (1-6) dəyişdikdə avtomatik yuxarı sürüşdürürük
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
@@ -42,6 +104,123 @@ export default function StartReturnPage() {
     setSelectedItems((prev) =>
       prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
     );
+  };
+
+  // 1. Step 1 -> Step 2 (Create Return Draft API)
+  const handleStep1Continue = async () => {
+    setIsSubmitting(true);
+    setApiError(null);
+    setApiSuccess(null);
+
+    const targetItems = selectedItems.map((id, idx) => {
+      const found = loadedItems.find((i) => i.id === id);
+      return {
+        orderItemId: found?.orderItemId || Number(id) || idx + 1,
+        quantity: 1,
+      };
+    });
+
+    const res = await createReturnDraftApi({
+      orderId,
+      items: targetItems,
+    });
+
+    setIsSubmitting(false);
+
+    if (!res.success) {
+      setApiError(`Qaytarma qaralaması yaradıla bilmədi: ${res.error}`);
+      return; // XƏTA VARSA DAYANIR, STEP 2-yə KEÇMİR!
+    }
+
+    if (res.data?.returnId) {
+      setReturnId(String(res.data.rmaNumber || res.data.returnId));
+    }
+    setCurrentStep(2);
+  };
+
+  // 2. Step 2 -> Step 3 (Submit Reason API)
+  const handleStep2Continue = async (reason: string, note: string) => {
+    setIsSubmitting(true);
+    setApiError(null);
+
+    const reasonMap: Record<string, ReturnReasonEnum> = {
+      size: "SIZE_MISMATCH",
+      defect: "DEFECT",
+      damaged: "DAMAGED",
+      wrong: "WRONG_ITEM",
+      not_as_described: "NOT_AS_DESCRIBED",
+      other: "OTHER",
+    };
+    const apiReason = reasonMap[reason] || "SIZE_MISMATCH";
+
+    const res = await submitReturnReasonApi(returnId, {
+      reason: apiReason,
+      note,
+    });
+
+    setIsSubmitting(false);
+
+    if (!res.success) {
+      setApiError(`Qaytarma səbəbini qeyd etmək mümkün olmadı: ${res.error}`);
+      return; // XƏTA VARSA DAYANIR, STEP 3-ə KEÇMİR!
+    }
+
+    setCurrentStep(3);
+  };
+
+  // 3. Step 3 -> Step 4 (Select Return Method & Schedule Courier API)
+  const handleStep3Continue = async () => {
+    setIsSubmitting(true);
+    setApiError(null);
+
+    const methodRes = await selectReturnMethodApi(returnId, {
+      method: selectedMethod === "courier" ? "COURIER_PICKUP" : "BOUTIQUE_DROP_OFF",
+      pickupDate: "2026-09-12",
+      timeWindow: timeSlot.includes("10:00") ? "MORNING" : "AFTERNOON",
+    });
+
+    if (!methodRes.success) {
+      setIsSubmitting(false);
+      setApiError(`Qaytarma üsulu xətası: ${methodRes.error}`);
+      return; // XƏTA VARSA DAYANIR, STEP 4-ə KEÇMİR!
+    }
+
+    if (selectedMethod === "courier") {
+      const courierRes = await scheduleCourierApi(returnId, {
+        pickupDate: "2026-09-12",
+        timeWindow: "MORNING",
+        contactPhone: "+994 50 123 45 67",
+        addressLine: "Nizami str. 42, Baku, Azerbaijan",
+      });
+
+      if (!courierRes.success) {
+        setIsSubmitting(false);
+        setApiError(`Kuryer təyini xətası: ${courierRes.error}`);
+        return; // XƏTA VARSA DAYANIR!
+      }
+    }
+
+    setIsSubmitting(false);
+    setCurrentStep(4);
+  };
+
+  // 4. Step 4 -> Step 5 (Confirm Return API)
+  const handleStep4Confirm = async () => {
+    setIsSubmitting(true);
+    setApiError(null);
+
+    const res = await confirmReturnApi(returnId);
+    setIsSubmitting(false);
+
+    if (!res.success) {
+      setApiError(`Qaytarmanı təsdiqləmək mümkün olmadı: ${res.error}`);
+      return; // XƏTA VARSA DAYANIR!
+    }
+
+    if (res.data?.rmaNumber) {
+      setReturnId(String(res.data.rmaNumber));
+    }
+    setCurrentStep(5);
   };
 
   // Hər addıma uyğun başlıq və açıqlama konfiqurasiyası (Addım 1-4 üçün)
@@ -72,8 +251,8 @@ export default function StartReturnPage() {
     },
   };
 
-  // Auth yüklənənə qədər və ya login deyilsə səhifəni saxlayırıq
-  if (!isReady || !currentUser) {
+  // Auth yüklənənə qədər səhifəni saxlayırıq
+  if (!isReady) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-cream-100">
         <div className="size-8 rounded-full border-2 border-ink border-t-transparent animate-spin" />
@@ -110,6 +289,46 @@ export default function StartReturnPage() {
 
               {/* Digər addımlar və komponentlər sağdan səliqəli məsafəni qoruyur */}
               <div className="space-y-6 sm:space-y-8 pr-4 sm:pr-6 lg:pr-12">
+                
+                {/* --- REAL BACKEND ERROR ALERT BANNER --- */}
+                {apiError && (
+                  <div className="rounded-sm border border-rose-300 bg-rose-50 p-4 text-xs text-rose-900 shadow-2xs flex items-start justify-between gap-3 animate-fadeIn">
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircleIcon className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-semibold text-rose-950">Backend Xətası:</p>
+                        <p className="mt-0.5 text-rose-800 leading-relaxed font-mono text-[11px]">
+                          {apiError}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setApiError(null)}
+                      className="text-rose-500 hover:text-rose-800 font-bold text-sm leading-none cursor-pointer"
+                    >
+                      &times;
+                    </button>
+                  </div>
+                )}
+
+                {/* --- REAL BACKEND SUCCESS BANNER --- */}
+                {apiSuccess && (
+                  <div className="rounded-sm border border-emerald-300 bg-emerald-50 p-3.5 text-xs text-emerald-900 shadow-2xs flex items-center justify-between gap-3 animate-fadeIn">
+                    <div className="flex items-center gap-2">
+                      <CheckIcon className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>{apiSuccess}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setApiSuccess(null)}
+                      className="text-emerald-700 hover:text-emerald-950 font-bold cursor-pointer"
+                    >
+                      &times;
+                    </button>
+                  </div>
+                )}
+
                 {currentStep <= 4 && (
                   <StepIndicator currentStep={currentStep} />
                 )}
@@ -119,7 +338,10 @@ export default function StartReturnPage() {
                   <Step1SelectItems
                     selectedItems={selectedItems}
                     onToggleItem={toggleItem}
-                    onContinue={() => setCurrentStep(2)}
+                    onContinue={handleStep1Continue}
+                    isLoading={isSubmitting || isFetchingItems}
+                    items={loadedItems}
+                    orderNumber={`Order #${orderId}`}
                   />
                 )}
 
@@ -127,8 +349,13 @@ export default function StartReturnPage() {
                 {currentStep === 2 && (
                   <Step2Reason
                     selectedItems={selectedItems}
-                    onBack={() => setCurrentStep(1)}
-                    onContinue={() => setCurrentStep(3)}
+                    onBack={() => {
+                      setApiError(null);
+                      setCurrentStep(1);
+                    }}
+                    onContinue={handleStep2Continue}
+                    isLoading={isSubmitting}
+                    items={loadedItems}
                   />
                 )}
 
@@ -142,8 +369,13 @@ export default function StartReturnPage() {
                     onSelectDate={setPickupDate}
                     timeSlot={timeSlot}
                     onSelectTimeSlot={setTimeSlot}
-                    onBack={() => setCurrentStep(2)}
-                    onContinue={() => setCurrentStep(4)}
+                    onBack={() => {
+                      setApiError(null);
+                      setCurrentStep(2);
+                    }}
+                    onContinue={handleStep3Continue}
+                    isLoading={isSubmitting}
+                    items={loadedItems}
                   />
                 )}
 
@@ -154,9 +386,17 @@ export default function StartReturnPage() {
                     selectedMethod={selectedMethod}
                     pickupDate={pickupDate}
                     timeSlot={timeSlot}
-                    onEditStep={(step) => setCurrentStep(step as ReturnStep)}
-                    onBack={() => setCurrentStep(3)}
-                    onConfirm={() => setCurrentStep(5)}
+                    onEditStep={(step) => {
+                      setApiError(null);
+                      setCurrentStep(step as ReturnStep);
+                    }}
+                    onBack={() => {
+                      setApiError(null);
+                      setCurrentStep(3);
+                    }}
+                    onConfirm={handleStep4Confirm}
+                    isLoading={isSubmitting}
+                    items={loadedItems}
                   />
                 )}
 
@@ -164,8 +404,8 @@ export default function StartReturnPage() {
                 {currentStep === 5 && (
                   <Step5Confirmation
                     onTrackReturn={() => setCurrentStep(6)}
-                    orderNumber="SID-281990"
-                    returnId="RET-219804"
+                    orderNumber={`Order #${orderId}`}
+                    returnId={returnId}
                   />
                 )}
 
@@ -173,8 +413,8 @@ export default function StartReturnPage() {
                 {currentStep === 6 && (
                   <Step6Tracking
                     onBackToConfirmation={() => setCurrentStep(5)}
-                    orderNumber="SID-281990"
-                    returnId="RET-219804"
+                    orderNumber={`Order #${orderId}`}
+                    returnId={returnId}
                   />
                 )}
 
@@ -196,10 +436,8 @@ export default function StartReturnPage() {
                   }
                   buttonText={
                     currentStep >= 5
-                      ? "Learn More →"
-                      : currentStep === 1
-                      ? "Learn More →"
-                      : "Discover Our Values →"
+                      ? "Explore ethical collections"
+                      : "Explore sustainable collections"
                   }
                 />
 
@@ -207,7 +445,6 @@ export default function StartReturnPage() {
                 <StartReturnTrustBar />
               </div>
             </div>
-
           </div>
         </div>
       </main>

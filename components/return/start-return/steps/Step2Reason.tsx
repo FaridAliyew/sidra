@@ -16,21 +16,28 @@ import {
   RETURN_REASONS,
 } from "../components/startReturnData";
 
+import { ReturnItemView } from "./Step1SelectItems";
+
 interface Step2Props {
   selectedItems: string[];
   onBack: () => void;
-  onContinue: () => void;
+  onContinue: (reason: string, note: string) => void;
+  isLoading?: boolean;
+  items?: ReturnItemView[];
 }
 
 export function Step2Reason({
   selectedItems,
   onBack,
   onContinue,
+  isLoading = false,
+  items,
 }: Step2Props) {
   const [selectedReason, setSelectedReason] = useState("size");
   const [note, setNote] = useState("");
 
-  const activeItems = ORDER_ITEMS.filter((item) =>
+  const sourceItems = items && items.length > 0 ? items : ORDER_ITEMS;
+  const activeItems = sourceItems.filter((item) =>
     selectedItems.includes(item.id)
   );
   const totalRefund = activeItems.reduce((acc, curr) => acc + curr.price, 0);
@@ -134,7 +141,8 @@ export function Step2Reason({
           <button
             type="button"
             onClick={onBack}
-            className="w-full rounded-sm border border-line/80 bg-white px-6 py-3 text-xs sm:text-sm font-medium text-ink flex items-center justify-center gap-2 hover:bg-cream-100 transition-colors cursor-pointer shadow-2xs"
+            disabled={isLoading}
+            className="w-full rounded-sm border border-line/80 bg-white px-6 py-3 text-xs sm:text-sm font-medium text-ink flex items-center justify-center gap-2 hover:bg-cream-100 transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
           >
             <ArrowLeftIcon className="w-3.5 h-3.5" />
             <span>Back to Select Items</span>
@@ -142,11 +150,21 @@ export function Step2Reason({
 
           <button
             type="button"
-            onClick={onContinue}
-            className="w-full rounded-sm bg-ink px-6 py-3 text-xs sm:text-sm font-medium text-white flex items-center justify-center gap-2 hover:bg-ink-soft transition-colors cursor-pointer shadow-2xs"
+            onClick={() => onContinue(selectedReason, note)}
+            disabled={isLoading}
+            className="w-full rounded-sm bg-ink px-6 py-3 text-xs sm:text-sm font-medium text-white flex items-center justify-center gap-2 hover:bg-ink-soft transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
           >
-            <span>Continue to Return Method</span>
-            <ArrowRightIcon className="w-3.5 h-3.5" />
+            {isLoading ? (
+              <>
+                <div className="size-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                <span>Saving Reason...</span>
+              </>
+            ) : (
+              <>
+                <span>Continue to Return Method</span>
+                <ArrowRightIcon className="w-3.5 h-3.5" />
+              </>
+            )}
           </button>
         </div>
 

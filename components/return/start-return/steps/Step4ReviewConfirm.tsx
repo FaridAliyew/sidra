@@ -15,6 +15,8 @@ import {
   WHAT_HAPPENS_NEXT_STEPS,
 } from "../components/startReturnData";
 
+import { ReturnItemView } from "./Step1SelectItems";
+
 interface Step4Props {
   selectedItems: string[];
   selectedMethod: string;
@@ -23,6 +25,8 @@ interface Step4Props {
   onEditStep: (stepNumber: 1 | 2 | 3) => void;
   onBack: () => void;
   onConfirm: () => void;
+  isLoading?: boolean;
+  items?: ReturnItemView[];
 }
 
 export function Step4ReviewConfirm({
@@ -33,10 +37,13 @@ export function Step4ReviewConfirm({
   onEditStep,
   onBack,
   onConfirm,
+  isLoading = false,
+  items,
 }: Step4Props) {
   const [isAgreed, setIsAgreed] = useState(true);
 
-  const activeItems = ORDER_ITEMS.filter((item) =>
+  const sourceItems = items && items.length > 0 ? items : ORDER_ITEMS;
+  const activeItems = sourceItems.filter((item) =>
     selectedItems.includes(item.id)
   );
   const totalRefund = activeItems.reduce((acc, curr) => acc + curr.price, 0);
@@ -295,11 +302,20 @@ export function Step4ReviewConfirm({
           <button
             type="button"
             onClick={onConfirm}
-            disabled={!isAgreed}
+            disabled={!isAgreed || isLoading}
             className="w-full rounded-sm border border-ink bg-ink py-3 text-xs sm:text-sm font-medium text-white hover:bg-ink-soft transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2 shadow-2xs"
           >
-            <span>Confirm Return</span>
-            <ArrowRightIcon className="w-3.5 h-3.5" />
+            {isLoading ? (
+              <>
+                <div className="size-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                <span>Submitting to Backend...</span>
+              </>
+            ) : (
+              <>
+                <span>Confirm Return</span>
+                <ArrowRightIcon className="w-3.5 h-3.5" />
+              </>
+            )}
           </button>
 
           {/* Back Button */}

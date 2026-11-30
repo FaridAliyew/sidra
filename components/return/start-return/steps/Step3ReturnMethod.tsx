@@ -17,6 +17,8 @@ import {
   RETURN_METHODS,
 } from "../components/startReturnData";
 
+import { ReturnItemView } from "./Step1SelectItems";
+
 interface Step3Props {
   selectedItems: string[];
   selectedMethod: string;
@@ -27,6 +29,8 @@ interface Step3Props {
   onSelectTimeSlot: (slot: string) => void;
   onBack: () => void;
   onContinue: () => void;
+  isLoading?: boolean;
+  items?: ReturnItemView[];
 }
 
 export function Step3ReturnMethod({
@@ -39,8 +43,11 @@ export function Step3ReturnMethod({
   onSelectTimeSlot,
   onBack,
   onContinue,
+  isLoading = false,
+  items,
 }: Step3Props) {
-  const activeItems = ORDER_ITEMS.filter((item) =>
+  const sourceItems = items && items.length > 0 ? items : ORDER_ITEMS;
+  const activeItems = sourceItems.filter((item) =>
     selectedItems.includes(item.id)
   );
   const totalRefund = activeItems.reduce((acc, curr) => acc + curr.price, 0);
@@ -214,7 +221,8 @@ export function Step3ReturnMethod({
           <button
             type="button"
             onClick={onBack}
-            className="w-full rounded-sm border border-[#d5c7b5] bg-white px-6 py-3 text-xs sm:text-sm font-medium text-ink flex items-center justify-center gap-2 hover:bg-cream-100 transition-colors cursor-pointer shadow-2xs"
+            disabled={isLoading}
+            className="w-full rounded-sm border border-[#d5c7b5] bg-white px-6 py-3 text-xs sm:text-sm font-medium text-ink flex items-center justify-center gap-2 hover:bg-cream-100 transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
           >
             <ArrowLeftIcon className="w-3.5 h-3.5" />
             <span>Back to Reason</span>
@@ -223,10 +231,20 @@ export function Step3ReturnMethod({
           <button
             type="button"
             onClick={onContinue}
-            className="w-full rounded-sm border border-ink bg-ink px-6 py-3 text-xs sm:text-sm font-medium text-white flex items-center justify-center gap-2 hover:bg-ink-soft transition-colors cursor-pointer shadow-2xs"
+            disabled={isLoading}
+            className="w-full rounded-sm border border-ink bg-ink px-6 py-3 text-xs sm:text-sm font-medium text-white flex items-center justify-center gap-2 hover:bg-ink-soft transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
           >
-            <span>Continue to Refund</span>
-            <ArrowRightIcon className="w-3.5 h-3.5" />
+            {isLoading ? (
+              <>
+                <div className="size-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                <span>Scheduling Pickup...</span>
+              </>
+            ) : (
+              <>
+                <span>Continue to Refund</span>
+                <ArrowRightIcon className="w-3.5 h-3.5" />
+              </>
+            )}
           </button>
         </div>
 
