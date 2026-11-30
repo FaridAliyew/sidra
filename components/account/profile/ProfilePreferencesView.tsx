@@ -1,7 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
+import { useAuth } from "@/context/AuthContext";
+import { getCurrentUserApi } from "@/lib/api/auth";
+import {
+  fetchAccountNotificationsApi,
+  fetchAccountOverviewApi,
+  fetchLocalizationPreferencesApi,
+  updateAccountNotificationsApi,
+  updateLocalizationPreferencesApi,
+  updateUserProfileApi,
+} from "@/lib/api/account";
 import type { ChipKey, ObjKey, Prefs } from "./types";
 import {
   COUNTRIES, CURRENCIES, GEMSTONES, INITIAL_PREFS, INTERESTS, LANGUAGES, MATERIALS, NECKLACE_LENGTHS, RING_SIZES, STYLES,
@@ -18,34 +28,205 @@ const fmtDob = (iso: string) =>
   iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "Not set";
 const countOn = (o: Record<string, boolean>) => Object.values(o).filter(Boolean).length;
 
+const LANG_TO_UI: Record<string, string> = { EN: "English", AZ: "Azərbaycanca", TR: "Türkçe" };
+const UI_TO_LANG: Record<string, string> = { English: "EN", Azərbaycanca: "AZ", Türkçe: "TR" };
+const COUNTRY_TO_UI: Record<string, string> = {
+  AZ: "Azerbaijan",
+  TR: "Türkiye",
+  DE: "Germany",
+  GB: "United Kingdom",
+  US: "United States",
+};
+const UI_TO_COUNTRY: Record<string, string> = {
+  Azerbaijan: "AZ",
+  Türkiye: "TR",
+  Germany: "DE",
+  "United Kingdom": "GB",
+  "United States": "US",
+};
+
 export function ProfilePreferencesView({ initial = INITIAL_PREFS }: { initial?: Prefs }) {
   const uid = useId();
+  const { currentUser, isReady } = useAuth();
   const [saved, setSaved] = useState<Prefs>(initial);
   const [draft, setDraft] = useState<Prefs>(initial);
   const [editing, setEditing] = useState(false);
-  const [notice, setNotice] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<string>("");
+
+  useEffect(() => {
+    if (!isReady) return;
+    const token =
+      currentUser?.accessToken ||
+      (typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null);
+
+    let cancelled = false;
+
+    async function loadProfile() {
+      let next: Prefs = {
+        ...initial,
+        profile: {
+          fullName:
+            currentUser?.fullName ||
+            `${currentUser?.firstName || ""} ${currentUser?.lastName || ""}`.trim() ||
+            initial.profile.fullName,
+          email: currentUser?.email || initial.profile.email,
+          phone: "",
+          dob: "",
+        },
+      };
+
+      try {
+        const localRaw = localStorage.getItem("sidra_profile_prefs");
+        if (localRaw) {
+          const parsed = JSON.parse(localRaw);
+          next = { ...next, ...parsed, profile: { ...next.profile, dob: parsed?.profile?.dob || "" } };
+        }
+      } catch {}
+
+      const [locRes, userRes, overviewRes, notifRes] = await Promise.all([
+        fetchLocalizationPreferencesApi(token || undefined),
+        token ? getCurrentUserApi(token) : Promise.resolve(null),
+        token ? fetchAccountOverviewApi(token) : Promise.resolve(null),
+        token ? fetchAccountNotificationsApi(token) : Promise.resolve(null),
+      ]);
+
+      if (cancelled) return;
+
+      if (userRes?.success && userRes.data) {
+        next.profile.fullName = userRes.data.fullName || next.profile.fullName;
+        next.profile.email = userRes.data.email || next.profile.email;
+      }
+
+      if (overviewRes?.ok && overviewRes.data?.profile) {
+        const p = overviewRes.data.profile;
+        const full = `${p.firstName || ""} ${p.lastName || ""}`.trim();
+        if (full) next.profile.fullName = full;
+        if (p.email) next.profile.email = p.email;
+        if (p.phone) next.profile.phone = p.phone;
+      }
+
+      if (locRes.ok && locRes.data) {
+        next.region = {
+          language: LANG_TO_UI[(locRes.data.language || "").toUpperCase()] || next.region.language,
+          country: COUNTRY_TO_UI[(locRes.data.country || "").toUpperCase()] || next.region.country,
+          currency: locRes.data.currency || next.region.currency,
+        };
+      }
+
+      if (notifRes?.ok && notifRes.data?.email) {
+        const marketing = Boolean(notifRes.data.email.marketing);
+        const orderUpdates = Boolean(notifRes.data.email.orderUpdates);
+        next.comms = {
+          offers: marketing,
+          arrivals: marketing,
+          priceDrops: orderUpdates,
+          brands: marketing,
+        };
+      }
+
+      setSaved(next);
+      setDraft(next);
+    }
+
+    loadProfile();
+    return () => {
+      cancelled = true;
+    };
+  }, [isReady, currentUser?.accessToken, currentUser?.email, currentUser?.fullName]);
 
   const dirty = useMemo(() => JSON.stringify(saved) !== JSON.stringify(draft), [saved, draft]);
 
   const patch = <K extends ObjKey>(key: K, value: Partial<Prefs[K]>) => {
     setDraft((d) => ({ ...d, [key]: { ...d[key], ...value } }) as Prefs);
-    setNotice(false);
+    setNotice("");
   };
   const toggleChip = (key: ChipKey, value: string) => {
     setDraft((d) => ({ ...d, [key]: d[key].includes(value) ? d[key].filter((x) => x !== value) : [...d[key], value] }));
-    setNotice(false);
+    setNotice("");
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const token =
+      currentUser?.accessToken ||
+      (typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null);
+
+    setSaving(true);
+    setNotice("");
+
+    const errors: string[] = [];
+
+    if (token) {
+      if (JSON.stringify(saved.profile) !== JSON.stringify(draft.profile)) {
+        const res = await updateUserProfileApi(token, {
+          fullName: draft.profile.fullName.trim(),
+          email: draft.profile.email.trim(),
+          phoneNumber: draft.profile.phone.trim() || undefined,
+        });
+        if (!res.ok) {
+          errors.push(res.error || "Profile update failed");
+        } else {
+          if (res.data?.accessToken) {
+            localStorage.setItem("sidra_access_token", res.data.accessToken);
+          }
+          window.dispatchEvent(new Event("sidra-auth-change"));
+        }
+      }
+
+      if (JSON.stringify(saved.region) !== JSON.stringify(draft.region)) {
+        const res = await updateLocalizationPreferencesApi(token, {
+          country: UI_TO_COUNTRY[draft.region.country] || "AZ",
+          language: UI_TO_LANG[draft.region.language] || "EN",
+          currency: draft.region.currency || "USD",
+        });
+        if (!res.ok) errors.push(res.error || "Localization update failed");
+      }
+
+      if (JSON.stringify(saved.comms) !== JSON.stringify(draft.comms)) {
+        const marketing =
+          draft.comms.offers || draft.comms.arrivals || draft.comms.brands;
+        const res = await updateAccountNotificationsApi(token, {
+          email: {
+            marketing,
+            orderUpdates: draft.comms.priceDrops,
+          },
+        });
+        if (!res.ok) errors.push(res.error || "Notification preferences update failed");
+      }
+    }
+
+    try {
+      localStorage.setItem(
+        "sidra_profile_prefs",
+        JSON.stringify({
+          profile: { dob: draft.profile.dob },
+          interests: draft.interests,
+          materials: draft.materials,
+          gemstones: draft.gemstones,
+          styles: draft.styles,
+          personal: draft.personal,
+          shopping: draft.shopping,
+        })
+      );
+    } catch {}
+
+    setSaving(false);
+
+    if (errors.length > 0) {
+      setNotice(errors[0]);
+      return;
+    }
+
     setSaved(draft);
     setEditing(false);
-    setNotice(true);
+    setNotice("Your changes have been saved.");
   };
+
   const handleDiscard = () => {
     setDraft(saved);
     setEditing(false);
-    setNotice(false);
+    setNotice("");
   };
 
   const { profile, region, personal, comms, shopping } = draft;
@@ -157,10 +338,12 @@ export function ProfilePreferencesView({ initial = INITIAL_PREFS }: { initial?: 
 
             <div className="order-8 space-y-3 pt-1 lg:order-none">
               <div className="grid gap-3 sm:grid-cols-2">
-                <button type="submit" disabled={!dirty} className={`${BTN} border-ink bg-ink text-white hover:bg-ink/85`}>Save Changes</button>
-                <button type="button" onClick={handleDiscard} disabled={!dirty} className={`${BTN} border-ink/80 bg-white text-ink hover:bg-sand`}>Discard Changes</button>
+                <button type="submit" disabled={!dirty || saving} className={`${BTN} border-ink bg-ink text-white hover:bg-ink/85`}>
+                  {saving ? "Saving..." : "Save Changes"}
+                </button>
+                <button type="button" onClick={handleDiscard} disabled={!dirty || saving} className={`${BTN} border-ink/80 bg-white text-ink hover:bg-sand`}>Discard Changes</button>
               </div>
-              <p role="status" className="min-h-5 text-center text-xs text-muted">{notice ? "Your changes have been saved." : ""}</p>
+              <p role="status" className="min-h-5 text-center text-xs text-muted">{notice}</p>
             </div>
           </div>
         </div>

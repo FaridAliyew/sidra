@@ -1,6 +1,16 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { useAuth } from "@/context/AuthContext";
+import {
+  fetchAllBrandsApi,
+  fetchBrandBySlugApi,
+  fetchBrandExclusiveProductsApi,
+  fetchBrandProductsApi,
+  fetchFollowedBrandsApi,
+  followBrandApi,
+  unfollowBrandApi,
+} from "@/lib/api/account";
 import Image from "next/image";
 import Link from "next/link";
 import { Bodoni_Moda } from "next/font/google";
@@ -120,10 +130,99 @@ const FOOTER_TRUST = [
 ];
 
 export function BrandDetailPage({ slug }: { slug: string }) {
-  const brand: BrandDetail = BRAND_DETAILS[slug] || BRAND_DETAILS["maison-eclat"];
+  const fallbackBrand: BrandDetail = BRAND_DETAILS[slug] || BRAND_DETAILS["maison-eclat"];
+  const [brand, setBrand] = useState<BrandDetail>(fallbackBrand);
+  const { currentUser, isReady } = useAuth();
+  const [backendBrandId, setBackendBrandId] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>("New");
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [sortBy, setSortBy] = useState<string>("Relevance");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadBrand() {
+      const detailRes = await fetchBrandBySlugApi(slug);
+      if (cancelled) return;
+
+      if (detailRes.ok && detailRes.data) {
+        const dto = detailRes.data;
+        setBackendBrandId(dto.id);
+
+        const [prodRes] = await Promise.all([
+          fetchBrandProductsApi(dto.id),
+          fetchBrandExclusiveProductsApi(dto.id),
+        ]);
+
+        if (cancelled) return;
+
+        const backendProds: BrandDetailProduct[] | null =
+          prodRes.ok && Array.isArray(prodRes.data?.products) && prodRes.data!.products.length > 0
+            ? prodRes.data!.products.map((p: any, idx: number) => ({
+                id: String(p.id || idx),
+                name: p.name || p.productName || "Fine Jewellery",
+                category: (p.category || p.subCategoryName || "Rings") as BrandDetailProduct["category"],
+                specs: p.material || p.specs || "18K Gold",
+                price: Number(p.price ?? p.discountedPrice ?? p.originalPrice ?? 0),
+                variants: Number(p.variants ?? 1),
+                image: p.imageUrl || p.image || fallbackBrand.products[0]?.image,
+                badge: p.badge,
+              }))
+            : null;
+
+        const initials = (dto.name || fallbackBrand.name)
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((w) => w[0]?.toUpperCase() || "")
+          .join("");
+
+        setBrand({
+          ...fallbackBrand,
+          name: dto.name || fallbackBrand.name,
+          initials: initials || fallbackBrand.initials,
+          slug: dto.slug || slug,
+          tagline: dto.description || fallbackBrand.tagline,
+          aboutText: dto.description || fallbackBrand.aboutText,
+          foundedYear: dto.foundedYear ? String(dto.foundedYear) : fallbackBrand.foundedYear,
+          designOrigin: dto.country || fallbackBrand.designOrigin,
+          products: backendProds || fallbackBrand.products,
+        });
+      } else {
+        const list = await fetchAllBrandsApi();
+        if (cancelled) return;
+        const match = list.find(
+          (b) =>
+            b.slug?.toLowerCase() === slug.toLowerCase() ||
+            b.name.toLowerCase() === fallbackBrand.name.toLowerCase()
+        );
+        if (match) setBackendBrandId(match.id);
+      }
+    }
+
+    loadBrand();
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, fallbackBrand]);
+
+  useEffect(() => {
+    if (!isReady) return;
+    const token =
+      currentUser?.accessToken ||
+      (typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null);
+    if (!token) return;
+
+    fetchFollowedBrandsApi(token).then((res) => {
+      if (res.ok && res.data?.brands) {
+        const names = res.data.brands.map((b) => b.name).filter(Boolean);
+        try {
+          window.localStorage.setItem(FOLLOW_KEY, JSON.stringify(names));
+          window.dispatchEvent(new Event(FOLLOW_EVENT));
+        } catch {}
+      }
+    });
+  }, [isReady, currentUser?.accessToken]);
 
   const followingRaw = useSyncExternalStore(
     subscribeToFollowing,
@@ -141,7 +240,7 @@ export function BrandDetailPage({ slug }: { slug: string }) {
 
   const isFollowing = following.includes(brand.name);
 
-  const toggleFollow = () => {
+  const toggleFollow = async () => {
     try {
       const next = isFollowing
         ? following.filter((item) => item !== brand.name)
@@ -150,6 +249,17 @@ export function BrandDetailPage({ slug }: { slug: string }) {
       window.dispatchEvent(new Event(FOLLOW_EVENT));
     } catch {
       // fallback
+    }
+
+    const token =
+      currentUser?.accessToken ||
+      (typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null);
+    if (token && backendBrandId) {
+      if (isFollowing) {
+        await unfollowBrandApi(token, backendBrandId);
+      } else {
+        await followBrandApi(token, backendBrandId);
+      }
     }
   };
 

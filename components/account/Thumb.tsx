@@ -5,7 +5,14 @@ export default function Thumb({ src, alt, className = "" }: { src?: string | any
   return (
     <div className={`relative overflow-hidden rounded-md bg-sand ${className}`}>
       {src ? (
-        <Image src={src} alt={alt} fill sizes="(min-width:1024px) 160px, 33vw" className="object-cover" />
+        <Image
+          src={src}
+          alt={alt}
+          fill
+          sizes="(min-width:1024px) 160px, 33vw"
+          className="object-cover"
+          unoptimized={typeof src === "string" && src.startsWith("http")}
+        />
       ) : (
         <DiamondIcon aria-hidden className="absolute inset-0 m-auto h-6 w-6 text-copper/60" />
       )}

@@ -2,7 +2,15 @@
 
 import Image, { getImageProps } from "next/image";
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useAuth } from "@/context/AuthContext";
+import {
+  fetchAllBrandsApi,
+  fetchFollowedBrandsApi,
+  followBrandApi,
+  unfollowBrandApi,
+  type BackendBrandDto,
+} from "@/lib/api/account";
 import heroImage from "@/app/images/brands/hero.png";
 import desktopHeroImage from "@/app/images/brands/hero-desktop.png";
 import emergingImage from "@/app/images/brands/emerging.png";
@@ -68,6 +76,8 @@ function splitColumns(letters: string[], count: number) {
 }
 
 export function BrandDirectory() {
+  const { currentUser, isReady } = useAuth();
+  const [backendBrands, setBackendBrands] = useState<BackendBrandDto[]>([]);
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<Tab>("All Brands");
   const [letter, setLetter] = useState("");
@@ -88,6 +98,58 @@ export function BrandDirectory() {
   } catch {}
   const following = temporaryFollowing ?? savedFollowing;
 
+  useEffect(() => {
+    fetchAllBrandsApi().then((list) => {
+      if (list.length > 0) setBackendBrands(list);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!isReady) return;
+    const token =
+      currentUser?.accessToken ||
+      (typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null);
+    if (!token) return;
+
+    fetchFollowedBrandsApi(token).then((res) => {
+      if (res.ok && res.data?.brands) {
+        const names = res.data.brands.map((b) => b.name).filter(Boolean);
+        try {
+          window.localStorage.setItem(FOLLOW_KEY, JSON.stringify(names));
+          setTemporaryFollowing(null);
+          window.dispatchEvent(new Event(FOLLOW_EVENT));
+        } catch {
+          setTemporaryFollowing(names);
+        }
+      }
+    });
+  }, [isReady, currentUser?.accessToken]);
+
+  const brandIdByName = useMemo(() => {
+    const map = new Map<string, number>();
+    backendBrands.forEach((b) => {
+      map.set(normalise(b.name), b.id);
+      if (b.slug) map.set(normalise(b.slug), b.id);
+    });
+    return map;
+  }, [backendBrands]);
+
+  const allBrands = useMemo(() => {
+    const existingNames = new Set(BRANDS.map((b) => normalise(b.name)));
+    const extra: Brand[] = backendBrands
+      .filter((b) => !existingNames.has(normalise(b.name)))
+      .map((b) => ({
+        name: b.name,
+        type: "Fine Jewellery",
+        region: b.country || "Europe",
+        price: 1500,
+        sustainable: true,
+        badge: b.featured ? "Trending" : "New",
+        description: `Discover ${b.name} fine jewellery collections.`,
+      }));
+    return [...BRANDS, ...extra];
+  }, [backendBrands]);
+
   function matches(brand: Brand) {
     const priceMatches = !price || (price === PRICE_OPTIONS[0] ? brand.price < 500
       : price === PRICE_OPTIONS[1] ? brand.price >= 500 && brand.price <= 1000
@@ -101,9 +163,34 @@ export function BrandDirectory() {
 
   const compareNames = (a: Brand, b: Brand) => normalise(a.name).localeCompare(normalise(b.name)) * (sort === "Z–A" ? -1 : 1);
   const hasFilters = Boolean(query || letter || type || region || price || sustainable || followingOnly || tab !== "All Brands");
-  const results = BRANDS.filter(matches).sort(compareNames);
+  const results = allBrands.filter(matches).sort(compareNames);
   const groups = Array.from(new Set(results.map((brand) => normalise(brand.name)[0].toUpperCase())));
-  const featured = FEATURED_BRANDS.filter(matches).sort((a, b) => sort === "Featured" ? 0 : compareNames(a, b));
+
+  const featuredBackendBrands: Brand[] = useMemo(() => {
+    const fallbackImages = FEATURED_BRANDS.map((fb) => fb.image).filter(Boolean);
+    return backendBrands
+      .filter((b) => b.featured)
+      .map((b, idx) => ({
+        name: b.name,
+        type: "Fine Jewellery",
+        region: b.country || "Europe",
+        price: 1500,
+        sustainable: true,
+        badge: "Trending" as const,
+        description: `Discover ${b.name} fine jewellery collections.`,
+        image: fallbackImages[idx % Math.max(1, fallbackImages.length)],
+      }));
+  }, [backendBrands]);
+
+  const featuredSource = useMemo(() => {
+    const backendNames = new Set(featuredBackendBrands.map((b) => normalise(b.name)));
+    return [
+      ...featuredBackendBrands,
+      ...FEATURED_BRANDS.filter((b) => !backendNames.has(normalise(b.name))),
+    ].slice(0, 6);
+  }, [featuredBackendBrands]);
+
+  const featured = featuredSource.filter(matches).sort((a, b) => sort === "Featured" ? 0 : compareNames(a, b));
   const showFullDirectory = expanded || hasFilters || sort !== "Featured";
 
   function reset() {
@@ -111,13 +198,26 @@ export function BrandDirectory() {
     setPrice(""); setSustainable(""); setFollowingOnly(false); setExpanded(false); setSort("Featured");
   }
 
-  function toggleFollow(name: string) {
-    const next = following.includes(name) ? following.filter((item) => item !== name) : [...following, name];
+  async function toggleFollow(name: string) {
+    const currentlyFollowing = following.includes(name);
+    const next = currentlyFollowing ? following.filter((item) => item !== name) : [...following, name];
     try {
       window.localStorage.setItem(FOLLOW_KEY, JSON.stringify(next));
       setTemporaryFollowing(null);
       window.dispatchEvent(new Event(FOLLOW_EVENT));
     } catch { setTemporaryFollowing(next); }
+
+    const token =
+      currentUser?.accessToken ||
+      (typeof window !== "undefined" ? localStorage.getItem("sidra_access_token") : null);
+    const brandId = brandIdByName.get(normalise(name));
+    if (token && brandId) {
+      if (currentlyFollowing) {
+        await unfollowBrandApi(token, brandId);
+      } else {
+        await followBrandApi(token, brandId);
+      }
+    }
   }
 
   function renderColumns(columns: string[][], className: string) {
@@ -125,12 +225,26 @@ export function BrandDirectory() {
       {columns.map((initials, index) => <div key={index} className="brand-directory-column">
         {initials.map((initial) => <section key={initial} aria-label={`Brands starting with ${initial}`} className="mb-5 grid grid-cols-[32px_minmax(0,1fr)] gap-x-2 last:mb-0 sm:block">
           <h3 className="pt-2 text-[14px] font-semibold sm:mb-1.5 sm:pt-0">{initial}</h3>
-          <ul className="min-w-0">{results.filter((brand) => normalise(brand.name)[0].toUpperCase() === initial).map((brand) => <li key={brand.name}>
-            <button type="button" onClick={() => setQuery(brand.name)} className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 border-b border-line/60 py-1.5 text-left text-[12px] text-ink-soft hover:text-rose-gold-dark sm:min-h-0 sm:border-0 sm:py-0.5">
-              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">{brand.name}{brand.badge && <span className="rounded bg-[#f9dfb6] px-1.5 py-0.5 text-[9px] text-ink">{brand.badge}</span>}</span>
-              <ChevronRightIcon width={12} height={12} className="shrink-0 text-muted sm:hidden" />
-            </button>
-          </li>)}</ul>
+          <ul className="min-w-0">{results.filter((brand) => normalise(brand.name)[0].toUpperCase() === initial).map((brand) => {
+            const isFollowed = following.includes(brand.name);
+            return (
+              <li key={brand.name} className="flex items-center justify-between gap-2 border-b border-line/60 py-1.5 sm:border-0 sm:py-0.5">
+                <button type="button" onClick={() => setQuery(brand.name)} className="flex min-h-9 flex-1 cursor-pointer items-center justify-between gap-2 text-left text-[12px] text-ink-soft hover:text-rose-gold-dark sm:min-h-0">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">{brand.name}{brand.badge && <span className="rounded bg-[#f9dfb6] px-1.5 py-0.5 text-[9px] text-ink">{brand.badge}</span>}</span>
+                  <ChevronRightIcon width={12} height={12} className="shrink-0 text-muted sm:hidden" />
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={isFollowed}
+                  aria-label={`${isFollowed ? "Unfollow" : "Follow"} ${brand.name}`}
+                  onClick={() => toggleFollow(brand.name)}
+                  className={`shrink-0 cursor-pointer rounded p-1 transition-colors ${isFollowed ? "text-ink" : "text-muted hover:text-ink"}`}
+                >
+                  <HeartIcon width={14} height={14} fill={isFollowed ? "currentColor" : "none"} />
+                </button>
+              </li>
+            );
+          })}</ul>
         </section>)}
       </div>)}
     </div>;
@@ -189,7 +303,8 @@ export function BrandDirectory() {
         <div className="mb-4 flex items-center justify-between gap-4"><h2 id="featured-title" className="font-serif text-[23px] sm:text-[26px]">Featured Brands</h2><a href="#all-brands" onClick={() => { reset(); setExpanded(true); }} className="inline-flex items-center gap-2 text-[12px] hover:text-rose-gold-dark">View all <ArrowRightIcon width={13} height={13} /></a></div>
         <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-6 lg:gap-5">
           {featured.map((brand) => {
-            const brandSlug = getBrandSlug(brand.name);
+            const matchedBackend = backendBrands.find((b) => normalise(b.name) === normalise(brand.name));
+            const brandSlug = matchedBackend?.slug || getBrandSlug(brand.name);
             return (
               <article key={brand.name} className="group min-w-0 overflow-hidden rounded-sm bg-[#f8f6f1] pb-3 text-center transition-shadow hover:shadow-md">
                 <Link href={`/brands/${brandSlug}`} className="block">

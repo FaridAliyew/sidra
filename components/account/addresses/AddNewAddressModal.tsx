@@ -54,6 +54,7 @@ export function AddNewAddressModal({ address, isDefault = false, onClose, onSave
     fullName: address?.fullName ?? "",
     countryCode: initialCountry.code,
     street: address?.street ?? "",
+    building: address?.building ?? "",
     apartment: address?.apartment ?? "",
     city: address?.city ?? "",
     state: address?.state ?? "",
@@ -105,6 +106,8 @@ export function AddNewAddressModal({ address, isDefault = false, onClose, onSave
     if (!v.fullName.trim()) next.fullName = "Please enter the recipient's full name.";
     if (!v.street.trim()) next.street = "Please enter the street address.";
     if (!v.city.trim()) next.city = "Required.";
+    if (!v.state.trim()) next.state = "Required.";
+    if (!v.building.trim()) next.building = "Required.";
     if (!v.postalCode.trim()) next.postalCode = "Required.";
     if (v.phoneLocal.replace(/\D/g, "").length < 7) next.phoneLocal = "Enter a valid phone number.";
     setErrors(next);
@@ -186,24 +189,30 @@ export function AddNewAddressModal({ address, isDefault = false, onClose, onSave
               <input id={id("city")} autoComplete="address-level2" value={v.city} onChange={(e) => set("city", e.target.value)}
                 aria-invalid={Boolean(errors.city)} className={`${INPUT} ${errors.city ? BAD : OK}`} />
             </Field>
-            <Field label="State / Region" htmlFor={id("state")}>
-              <input id={id("state")} autoComplete="address-level1" value={v.state} onChange={(e) => set("state", e.target.value)} className={`${INPUT} ${OK}`} />
+            <Field label="District / Region" htmlFor={id("state")} error={errors.state}>
+              <input id={id("state")} autoComplete="address-level1" value={v.state} onChange={(e) => set("state", e.target.value)}
+                placeholder="e.g. Nasimi" aria-invalid={Boolean(errors.state)} className={`${INPUT} ${errors.state ? BAD : OK}`} />
+            </Field>
+            <Field label="Building" htmlFor={id("building")} error={errors.building}>
+              <input id={id("building")} value={v.building} onChange={(e) => set("building", e.target.value)}
+                placeholder="e.g. 12A" aria-invalid={Boolean(errors.building)} className={`${INPUT} ${errors.building ? BAD : OK}`} />
             </Field>
             <Field label="Postal Code" htmlFor={id("zip")} error={errors.postalCode}>
               <input id={id("zip")} autoComplete="postal-code" value={v.postalCode} onChange={(e) => set("postalCode", e.target.value)}
                 aria-invalid={Boolean(errors.postalCode)} className={`${INPUT} ${errors.postalCode ? BAD : OK}`} />
             </Field>
-            <Field label="Phone Number" htmlFor={id("phone")} error={errors.phoneLocal}>
-              <div className="relative">
-                <span className="pointer-events-none absolute left-3 top-1/2 flex -translate-y-1/2 items-center gap-1.5 text-xs text-ink">
-                  <Flag code={v.countryCode} className="h-3.5 w-5" /> {country.dial}
-                </span>
-                <input id={id("phone")} type="tel" autoComplete="tel-national" inputMode="tel" value={v.phoneLocal}
-                  onChange={(e) => set("phoneLocal", e.target.value)} placeholder="555 123 45 67"
-                  aria-invalid={Boolean(errors.phoneLocal)} className={`${INPUT} ${errors.phoneLocal ? BAD : OK} pl-[5.25rem]`} />
-              </div>
-            </Field>
           </div>
+
+          <Field label="Phone Number" htmlFor={id("phone")} error={errors.phoneLocal}>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3 top-1/2 flex -translate-y-1/2 items-center gap-1.5 text-xs text-ink">
+                <Flag code={v.countryCode} className="h-3.5 w-5" /> {country.dial}
+              </span>
+              <input id={id("phone")} type="tel" autoComplete="tel-national" inputMode="tel" value={v.phoneLocal}
+                onChange={(e) => set("phoneLocal", e.target.value)} placeholder="555 123 45 67"
+                aria-invalid={Boolean(errors.phoneLocal)} className={`${INPUT} ${errors.phoneLocal ? BAD : OK} pl-[5.25rem]`} />
+            </div>
+          </Field>
 
           {showApt ? (
             <Field label="Apartment, suite, etc. (Optional)" htmlFor={id("apt")}>

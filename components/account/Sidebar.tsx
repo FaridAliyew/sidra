@@ -1,14 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeftIcon, MoreHorizontalIcon } from "@/components/Icons";
+import { useAuth } from "@/context/AuthContext";
 import { navItems } from "./data";
 
 const isActive = (path: string, href: string) => (href === "/account" ? path === href : path.startsWith(href));
 
 export function Sidebar() {
   const path = usePathname();
+  const router = useRouter();
+  const { logout } = useAuth();
+
+  const handleSignOut = () => {
+    logout();
+    router.push("/signin");
+  };
+
   return (
     <nav aria-label="Account" className="hidden w-56 shrink-0 lg:block">
       <ul className="space-y-1">
@@ -24,7 +33,11 @@ export function Sidebar() {
           );
         })}
       </ul>
-      <button className="mt-6 flex w-full items-center gap-3 border-t border-line px-3 py-3 text-sm text-ink/80 hover:text-ink">
+      <button
+        type="button"
+        onClick={handleSignOut}
+        className="mt-6 flex w-full items-center gap-3 border-t border-line px-3 py-3 text-sm text-ink/80 hover:text-ink"
+      >
         <ArrowLeftIcon className="h-4 w-4" aria-hidden /> Sign Out
       </button>
     </nav>

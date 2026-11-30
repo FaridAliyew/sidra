@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { user } from "./data";
+import { useAuth } from "@/context/AuthContext";
 import { getOrderDetails } from "./orders/details-data";
 
 interface HeroContent {
@@ -51,6 +51,7 @@ function orderDetailsContent(id: string): HeroContent {
 
 export default function Hero() {
   const pathname = usePathname();
+  const { currentUser } = useAuth();
   const orderId = pathname.startsWith("/account/orders/")
     ? decodeURIComponent(pathname.split("/")[3] ?? "")
     : "";
@@ -80,7 +81,9 @@ export default function Hero() {
         </nav>
         <h1 className="mt-2 font-serif text-4xl sm:text-5xl">{content.title}</h1>
         {content.welcome && (
-          <p className="mt-1 font-serif text-lg sm:text-xl">Welcome back, {user.firstName}</p>
+          <p className="mt-1 font-serif text-lg sm:text-xl">
+            Welcome back{currentUser?.firstName ? `, ${currentUser.firstName}` : ""}
+          </p>
         )}
         {content.strong && (
           <p className="mt-1 text-base font-semibold text-ink sm:text-lg">{content.strong}</p>

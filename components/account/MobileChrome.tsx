@@ -9,17 +9,24 @@ import {
   SearchIcon, 
   UserIcon 
 } from "@/components/Icons";
-import { user } from "./data";
+import { useAuth } from "@/context/AuthContext";
 
 export function MobileProfileLink() {
+  const { currentUser } = useAuth();
+  const displayName =
+    currentUser?.fullName ||
+    `${currentUser?.firstName || ""} ${currentUser?.lastName || ""}`.trim() ||
+    "Sidra Member";
+  const displayEmail = currentUser?.email || "—";
+
   return (
     <Link href="/account/profile" className="flex items-center gap-3 rounded-lg border border-line bg-white p-3 md:hidden">
       <span className="grid h-10 w-10 place-items-center rounded-full bg-sand">
         <UserIcon className="h-5 w-5" aria-hidden />
       </span>
       <span className="flex-1 text-xs">
-        <b className="block font-serif text-base font-medium">{user.name}</b>
-        {user.email}
+        <b className="block font-serif text-base font-medium">{displayName}</b>
+        {displayEmail}
       </span>
       <ChevronRightIcon className="h-4 w-4 text-muted" aria-hidden />
     </Link>

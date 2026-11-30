@@ -4,6 +4,11 @@ import { BRAND_DETAILS } from "@/components/brands/brandDetailsData";
 
 export async function generateStaticParams() {
   return [
+    { slug: "cartier" },
+    { slug: "bvlgari" },
+    { slug: "tiffany-co" },
+    { slug: "chopard" },
+    { slug: "van-cleef-arpels" },
     { slug: "maison-eclat" },
     { slug: "veluna" },
     { slug: "atelier-noor" },

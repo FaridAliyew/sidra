@@ -1,9 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, Suspense } from "react";
+import { useEffect, useRef, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Logo } from "../Logo";
+import {
+  fetchSearchSuggestionsApi,
+  type SearchProductSnippet,
+  type SearchSuggestionItem,
+} from "@/lib/api/search";
 import {
   BagIcon,
   ChevronRightIcon,
@@ -55,15 +60,65 @@ function SearchFieldInner({
   const router = useRouter();
   const searchParams = useSearchParams();
   const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [suggestions, setSuggestions] = useState<SearchSuggestionItem[]>([]);
+  const [products, setProducts] = useState<SearchProductSnippet[]>([]);
+  const wrapperRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     const q = searchParams.get("q") || "";
     setQuery(q);
   }, [searchParams]);
 
+  useEffect(() => {
+    const onOutside = (e: MouseEvent) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onOutside);
+    return () => document.removeEventListener("mousedown", onOutside);
+  }, []);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setSuggestions([]);
+      setProducts([]);
+      setLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const res = await fetchSearchSuggestionsApi(trimmed, 6, controller.signal);
+        if (!controller.signal.aborted) {
+          setSuggestions(res.suggestions);
+          setProducts(res.products);
+        }
+      } catch (err: any) {
+        if (err?.name !== "AbortError") {
+          setSuggestions([]);
+          setProducts([]);
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }, 250);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = query.trim();
+    setOpen(false);
     if (onSubmitted) onSubmitted();
     if (trimmed) {
       router.push(`/category?q=${encodeURIComponent(trimmed)}`);
@@ -74,13 +129,19 @@ function SearchFieldInner({
 
   const handleClear = () => {
     setQuery("");
+    setSuggestions([]);
+    setProducts([]);
+    setOpen(false);
     if (searchParams.get("q")) {
       router.push("/category");
     }
   };
 
+  const showDropdown =
+    open && query.trim().length >= 2 && (loading || suggestions.length > 0 || products.length > 0);
+
   return (
-    <form role="search" onSubmit={handleSubmit} className={`relative ${className}`}>
+    <form ref={wrapperRef} role="search" onSubmit={handleSubmit} className={`relative ${className}`}>
       <SearchIcon
         width={16}
         height={16}
@@ -89,9 +150,18 @@ function SearchFieldInner({
       <input
         type="text"
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onFocus={() => setOpen(true)}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setOpen(true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setOpen(false);
+        }}
         placeholder="Search for jewellery, brands, or inspiration..."
         aria-label="Search"
+        aria-expanded={showDropdown}
+        aria-autocomplete="list"
         className="h-10 w-full rounded-full border border-transparent bg-cream-200 pr-9 pl-10 text-[12.5px] text-ink placeholder:text-muted/80 focus:border-sand-400 focus:bg-cream-50 focus:outline-none"
       />
       {query && (
@@ -103,6 +173,81 @@ function SearchFieldInner({
         >
           <CloseIcon width={13} height={13} />
         </button>
+      )}
+
+      {showDropdown && (
+        <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-xl border border-line bg-white shadow-lg">
+          {loading && suggestions.length === 0 && products.length === 0 ? (
+            <p className="px-4 py-3 text-xs text-muted">Searching...</p>
+          ) : (
+            <div className="max-h-96 overflow-y-auto divide-y divide-line/60">
+              {suggestions.length > 0 && (
+                <ul className="py-1.5">
+                  {suggestions.map((s, idx) => (
+                    <li key={`${s.label}-${idx}`}>
+                      <Link
+                        href={s.href}
+                        onClick={() => {
+                          setOpen(false);
+                          if (onSubmitted) onSubmitted();
+                        }}
+                        className="flex items-center justify-between px-4 py-2 text-xs text-ink hover:bg-cream-100"
+                      >
+                        <span className="flex items-center gap-2">
+                          <SearchIcon width={13} height={13} className="text-muted" />
+                          {s.label}
+                        </span>
+                        {s.type && (
+                          <span className="text-[10px] uppercase tracking-wider text-muted">
+                            {s.type}
+                          </span>
+                        )}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {products.length > 0 && (
+                <ul className="py-1.5">
+                  {products.map((p) => (
+                    <li key={p.id}>
+                      <Link
+                        href={`/products/${p.id}`}
+                        onClick={() => {
+                          setOpen(false);
+                          if (onSubmitted) onSubmitted();
+                        }}
+                        className="flex items-center gap-3 px-4 py-2 hover:bg-cream-100"
+                      >
+                        {p.image ? (
+                          <img
+                            src={p.image}
+                            alt={p.name}
+                            className="size-9 shrink-0 rounded object-cover bg-cream-200"
+                          />
+                        ) : (
+                          <span className="size-9 shrink-0 rounded bg-cream-200" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-medium text-ink">{p.name}</p>
+                          {p.subtitle && (
+                            <p className="truncate text-[11px] text-muted">{p.subtitle}</p>
+                          )}
+                        </div>
+                        {typeof p.price === "number" && (
+                          <span className="shrink-0 text-xs font-semibold text-ink">
+                            ${p.price.toLocaleString("en-US")}
+                          </span>
+                        )}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
       )}
     </form>
   );

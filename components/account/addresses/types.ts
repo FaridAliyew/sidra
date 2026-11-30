@@ -5,6 +5,7 @@ export interface Address {
   fullName: string;
   countryCode: string; 
   street: string;
+  building?: string;
   apartment?: string;
   city: string;
   state: string;
@@ -18,6 +19,7 @@ export interface AddressFormValues {
   fullName: string;
   countryCode: string;
   street: string;
+  building: string;
   apartment: string;
   city: string;
   state: string;

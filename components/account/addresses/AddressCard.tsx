@@ -16,8 +16,8 @@ const action =
 
 export function AddressCard({ address: a, isDefault = false, onEdit, onSetDefault, onSetBilling, onRemove }: Props) {
   const country = getCountry(a.countryCode);
-  const line1 = [a.street, a.apartment].filter(Boolean).join(", ");
-  const line2 = [a.city, a.postalCode, country.name].filter(Boolean).join(", ");
+  const line1 = [a.street, a.building ? `Bld ${a.building}` : undefined, a.apartment].filter(Boolean).join(", ");
+  const line2 = [a.state, a.city, a.postalCode, country.name].filter(Boolean).join(", ");
 
   return (
     <article aria-label={`Address of ${a.fullName}`}

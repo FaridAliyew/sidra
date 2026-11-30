@@ -94,7 +94,7 @@ export async function toggleFavoriteApi(productId: string | number, token?: stri
     const data = await res.json().catch(() => null);
     return { success: true, data };
   } catch (err) {
-    console.error(`toggleFavoriteApi(${productId}) network error:`, err);
+    console.warn(`toggleFavoriteApi(${productId}) network error:`, err);
     return { success: false };
   }
 }
@@ -115,7 +115,7 @@ export async function fetchFavoriteProductsApi(token?: string): Promise<BackendP
     const data = await res.json();
     return Array.isArray(data) ? data : [];
   } catch (err) {
-    console.error("fetchFavoriteProductsApi network error:", err);
+    console.warn("fetchFavoriteProductsApi network error:", err);
     return [];
   }
 }

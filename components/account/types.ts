@@ -12,7 +12,7 @@ export interface Product {
 
 export interface Order {
   id: string;
-  status: "Processing" | "Shipped" | "Delivered";
+  status: string;
   placedOn: string;
   eta: string;
   total: number;
