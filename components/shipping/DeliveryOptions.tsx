@@ -1,8 +1,27 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRightIcon, ChevronRightIcon, InfoIcon } from "../Icons";
+import { ArrowRightIcon, ChevronRightIcon, InfoIcon, TruckIcon } from "../Icons";
 import { DELIVERY_OPTIONS, type DeliveryOption } from "./shippingData";
 import boxImage from "@/app/images/gift.png";
+
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "https://user-api.sidra.gold/api/v1";
+
+type ApiShippingTariff = {
+  code?: string;
+  zone?: string;
+  method?: string;
+  feeAmount?: number;
+  currency?: string;
+  feeLabel?: string;
+  minBusinessDays?: number;
+  maxBusinessDays?: number;
+  timeframe?: string;
+  insured?: boolean;
+};
 
 function Badge({ children, className = "" }: { children: string; className?: string }) {
   return (
@@ -59,6 +78,66 @@ function OptionRow({ o }: { o: DeliveryOption }) {
 }
 
 export function DeliveryOptions() {
+  const [options, setOptions] = useState<DeliveryOption[]>(DELIVERY_OPTIONS);
+
+  useEffect(() => {
+    let active = true;
+
+    async function fetchShippingPolicy() {
+      try {
+        const res = await fetch(`${API_BASE_URL}/trust/shipping-policy`, {
+          headers: { Accept: "application/json" },
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        const payload = json?.data ?? json;
+
+        const tariffs: ApiShippingTariff[] = Array.isArray(payload?.tariffs)
+          ? payload.tariffs
+          : [];
+
+        const validTariffs = tariffs.filter((t) => t?.method || t?.timeframe || t?.feeLabel);
+
+        if (active && validTariffs.length > 0) {
+          const mapped: DeliveryOption[] = validTariffs.map((t, idx) => {
+            const fallback = DELIVERY_OPTIONS[idx];
+            const duration =
+              t.timeframe ||
+              (t.minBusinessDays && t.maxBusinessDays
+                ? `${t.minBusinessDays} – ${t.maxBusinessDays} business days`
+                : fallback?.duration || "");
+            const price =
+              t.feeLabel ||
+              (typeof t.feeAmount === "number"
+                ? t.feeAmount === 0
+                  ? "Free"
+                  : `From ${t.currency || "€"}${t.feeAmount}`
+                : fallback?.price || "");
+
+            return {
+              id: t.code?.toLowerCase() || fallback?.id || `tariff-${idx + 1}`,
+              icon: fallback?.icon || TruckIcon,
+              title: t.method || fallback?.title || `Option ${idx + 1}`,
+              duration,
+              durationShort: fallback?.durationShort || duration,
+              description: fallback?.description || (t.zone ? `Delivery zone: ${t.zone}` : ""),
+              price,
+              badge: fallback?.badge,
+            };
+          });
+          setOptions(mapped);
+        }
+      } catch {
+        // API əlçatan olmazsa statik DELIVERY_OPTIONS qalır
+      }
+    }
+
+    fetchShippingPolicy();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <section aria-labelledby="delivery-options" className="xl:grid xl:grid-cols-[minmax(0,1fr)_250px] xl:gap-5">
       <div>
@@ -70,13 +149,13 @@ export function DeliveryOptions() {
         </p>
 
         <ul className="mt-4 hidden gap-3 xl:grid xl:grid-cols-4">
-          {DELIVERY_OPTIONS.map((o) => (
+          {options.map((o) => (
             <OptionCard key={o.id} o={o} />
           ))}
         </ul>
 
         <ul className="mt-3 space-y-2.5 sm:mt-4 xl:hidden">
-          {DELIVERY_OPTIONS.map((o) => (
+          {options.map((o) => (
             <OptionRow key={o.id} o={o} />
           ))}
         </ul>

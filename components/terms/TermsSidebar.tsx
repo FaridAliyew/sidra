@@ -3,19 +3,20 @@
 import { useState } from "react";
 import { ChevronDownIcon, FileTextIcon, ListIcon } from "../Icons";
 import { KEY_TERMS_ID } from "./termsConstants";
-import { TERMS_SECTIONS } from "./termsData";
+import type { TermsSection } from "./termsData";
 
 type TermsSidebarProps = {
+  sections: TermsSection[];
   activeId: string;
   onSelect: (id: string) => void;
 };
 
-export function TermsSidebar({ activeId, onSelect }: TermsSidebarProps) {
+export function TermsSidebar({ sections, activeId, onSelect }: TermsSidebarProps) {
   const [open, setOpen] = useState(false);
 
   const items = [
     { id: KEY_TERMS_ID, label: "Key Terms at a Glance", icon: FileTextIcon, prefix: "" },
-    ...TERMS_SECTIONS.map((s, i) => ({ id: s.id, label: s.navLabel, icon: s.icon, prefix: `${i + 1}. ` })),
+    ...sections.map((s, i) => ({ id: s.id, label: s.navLabel, icon: s.icon, prefix: `${i + 1}. ` })),
   ];
 
   return (

@@ -41,6 +41,11 @@ import assistImg from "@/app/images/giftBanner2.png";
 
 /* ---------------------------------- data ---------------------------------- */
 
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "https://user-api.sidra.gold";
+
+const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 type Channel = {
   title: string;
   lines: string[];
@@ -280,17 +285,27 @@ function ChannelCard({ c }: { c: Channel }) {
   );
 }
 
-type FormErrors = { subject?: string; message?: string; files?: string };
+type FormErrors = {
+  name?: string;
+  email?: string;
+  subject?: string;
+  message?: string;
+  files?: string;
+  submit?: string;
+};
 
 /* ----------------------------------- page ---------------------------------- */
 
 export function ContactSupportPage() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [subject, setSubject] = useState("");
   const [orderNumber, setOrderNumber] = useState("");
   const [message, setMessage] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [errors, setErrors] = useState<FormErrors>({});
   const [sentTicket, setSentTicket] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [open, setOpen] = useState<Record<string, boolean>>({ message: true });
   const fileInput = useRef<HTMLInputElement>(null);
@@ -331,20 +346,73 @@ export function ContactSupportPage() {
     addFiles(e.dataTransfer.files);
   };
 
-  const onSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (loading) return;
+
     const next: FormErrors = {};
+    if (!name.trim()) next.name = "Please enter your full name.";
+    if (!emailRe.test(email.trim())) next.email = "Please enter a valid email address.";
     if (!subject) next.subject = "Please select a subject.";
-    if (!message.trim()) next.message = "Please tell us how we can help.";
+    if (!message.trim()) {
+      next.message = "Please tell us how we can help.";
+    } else if (message.trim().length < 10) {
+      next.message = "Message must be at least 10 characters long.";
+    }
+
     setErrors(next);
     if (Object.keys(next).length) return;
 
-    // TODO: replace with the real support API call.
-    setSentTicket(`#SIDRA-${Math.floor(46000 + Math.random() * 1000)}`);
-    setSubject("");
-    setOrderNumber("");
-    setMessage("");
-    setFiles([]);
+    setLoading(true);
+
+    try {
+      const fullMessage = orderNumber.trim()
+        ? `Order Number: ${orderNumber.trim()}\n\n${message.trim()}`
+        : message.trim();
+
+      const response = await fetch(`${API_BASE_URL}/api/v1/help/support/contact`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          subject,
+          message: fullMessage,
+        }),
+      });
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        throw new Error(
+          data?.message || data?.error || "An error occurred while sending your message."
+        );
+      }
+
+      const ticketId = data?.id
+        ? `#SIDRA-${data.id}`
+        : `#SIDRA-${Math.floor(46000 + Math.random() * 1000)}`;
+
+      setSentTicket(ticketId);
+      setName("");
+      setEmail("");
+      setSubject("");
+      setOrderNumber("");
+      setMessage("");
+      setFiles([]);
+      setErrors({});
+    } catch (err: unknown) {
+      const errMsg =
+        err instanceof Error
+          ? err.message
+          : "Unable to connect to the server. Please try again.";
+      setErrors({ submit: errMsg });
+    } finally {
+      setLoading(false);
+    }
   };
 
   const fieldBase =
@@ -431,6 +499,53 @@ export function ContactSupportPage() {
                     </div>
                   ) : (
                     <form onSubmit={onSubmit} noValidate className="mt-4 space-y-4">
+                      {/* Full Name & Email (for API integration) */}
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <label htmlFor="contact-name" className="mb-1.5 block text-[12px] font-medium text-ink">
+                            Full Name <span className="text-red-600">*</span>
+                          </label>
+                          <input
+                            id="contact-name"
+                            type="text"
+                            value={name}
+                            disabled={loading}
+                            onChange={(e) => {
+                              setName(e.target.value);
+                              setErrors((x) => ({ ...x, name: undefined, submit: undefined }));
+                            }}
+                            aria-invalid={!!errors.name}
+                            placeholder="Your full name"
+                            className={`${fieldBase} h-11 ${errors.name ? "border-red-400" : "border-line"}`}
+                          />
+                          {errors.name && (
+                            <p className="mt-1 text-[11.5px] text-red-600">{errors.name}</p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label htmlFor="contact-email" className="mb-1.5 block text-[12px] font-medium text-ink">
+                            Email Address <span className="text-red-600">*</span>
+                          </label>
+                          <input
+                            id="contact-email"
+                            type="email"
+                            value={email}
+                            disabled={loading}
+                            onChange={(e) => {
+                              setEmail(e.target.value);
+                              setErrors((x) => ({ ...x, email: undefined, submit: undefined }));
+                            }}
+                            aria-invalid={!!errors.email}
+                            placeholder="you@example.com"
+                            className={`${fieldBase} h-11 ${errors.email ? "border-red-400" : "border-line"}`}
+                          />
+                          {errors.email && (
+                            <p className="mt-1 text-[11.5px] text-red-600">{errors.email}</p>
+                          )}
+                        </div>
+                      </div>
+
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div>
                           <label htmlFor="subject" className="mb-1.5 block text-[12px] font-medium text-ink">
@@ -440,9 +555,10 @@ export function ContactSupportPage() {
                             <select
                               id="subject"
                               value={subject}
+                              disabled={loading}
                               onChange={(e) => {
                                 setSubject(e.target.value);
-                                setErrors((x) => ({ ...x, subject: undefined }));
+                                setErrors((x) => ({ ...x, subject: undefined, submit: undefined }));
                               }}
                               aria-invalid={!!errors.subject}
                               aria-describedby={errors.subject ? "subject-error" : undefined}
@@ -475,6 +591,7 @@ export function ContactSupportPage() {
                           <input
                             id="order"
                             value={orderNumber}
+                            disabled={loading}
                             onChange={(e) => setOrderNumber(e.target.value)}
                             placeholder="e.g. #SIDRA12345"
                             className={`${fieldBase} h-11 border-line`}
@@ -490,10 +607,11 @@ export function ContactSupportPage() {
                           <textarea
                             id="message"
                             value={message}
+                            disabled={loading}
                             maxLength={MAX_MESSAGE}
                             onChange={(e) => {
                               setMessage(e.target.value);
-                              setErrors((x) => ({ ...x, message: undefined }));
+                              setErrors((x) => ({ ...x, message: undefined, submit: undefined }));
                             }}
                             aria-invalid={!!errors.message}
                             placeholder="Tell us how we can help you..."
@@ -565,11 +683,24 @@ export function ContactSupportPage() {
                         </div>
                       </div>
 
+                      {errors.submit && (
+                        <p role="alert" className="rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-[12px] text-red-600">
+                          {errors.submit}
+                        </p>
+                      )}
+
                       <button
                         type="submit"
-                        className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-ink text-[13.5px] font-medium text-white transition-colors hover:bg-ink-soft active:scale-[0.99]"
+                        disabled={loading}
+                        className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-ink text-[13.5px] font-medium text-white transition-colors hover:bg-ink-soft active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-70"
                       >
-                        Send Message <ArrowRightIcon width={15} height={15} />
+                        {loading ? (
+                          "Sending..."
+                        ) : (
+                          <>
+                            Send Message <ArrowRightIcon width={15} height={15} />
+                          </>
+                        )}
                       </button>
                     </form>
                   )}

@@ -2,11 +2,12 @@
 
 import { ChevronDownIcon } from "../Icons";
 import { CookieDetailsTable } from "./CookieDetailsTable";
-import { COOKIE_SECTIONS } from "./cookieData";
+import { COOKIE_SECTIONS, type CookieSection } from "./cookieData";
 
 const DETAILS_ID = "cookie-details";
 
 type CookieAccordionProps = {
+  sections?: CookieSection[];
   openId: string | null;
   onToggle: (id: string) => void;
 };
@@ -14,10 +15,14 @@ type CookieAccordionProps = {
 /** DOM id for each row. "Cookie Details" gets an "-m" suffix because the desktop table owns the plain id. */
 export const rowDomId = (id: string) => (id === DETAILS_ID ? `${id}-m` : id);
 
-export function CookieAccordion({ openId, onToggle }: CookieAccordionProps) {
+export function CookieAccordion({
+  sections = COOKIE_SECTIONS,
+  openId,
+  onToggle,
+}: CookieAccordionProps) {
   return (
     <div className="divide-y divide-line">
-      {COOKIE_SECTIONS.map((s, i) => {
+      {sections.map((s, i) => {
         const open = openId === s.id;
         const isDetails = s.id === DETAILS_ID;
         return (
@@ -46,15 +51,15 @@ export function CookieAccordion({ openId, onToggle }: CookieAccordionProps) {
 
             {open && (
               <div id={`${s.id}-panel`} className="space-y-2 pb-4 pl-[2.6rem]">
-                {s.body.map((p) => (
-                  <p key={p} className="text-[12.5px] leading-relaxed text-ink-soft">
+                {s.body.map((p, idx) => (
+                  <p key={`${s.id}-p-${idx}`} className="text-[12.5px] leading-relaxed text-ink-soft">
                     {p}
                   </p>
                 ))}
                 {s.bullets && (
                   <ul className="space-y-1.5">
-                    {s.bullets.map((b) => (
-                      <li key={b} className="flex gap-2.5 text-[12.5px] leading-relaxed text-ink-soft">
+                    {s.bullets.map((b, idx) => (
+                      <li key={`${s.id}-b-${idx}`} className="flex gap-2.5 text-[12.5px] leading-relaxed text-ink-soft">
                         <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-rose-gold" />
                         {b}
                       </li>

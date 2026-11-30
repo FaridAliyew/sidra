@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ComponentType } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -24,7 +24,46 @@ import { btnOutline } from "../shared/ui";
 import { OrderSummaryCompact, OrderSummaryFull, order } from "./OrderSummary";
 import { SellerDocuments } from "./SellerDocuments";
 
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "https://user-api.sidra.gold/api/v1";
+
+type LegalClause = {
+  code?: string;
+  title?: string;
+  body?: string;
+};
+
+type LegalTermsResponse = {
+  code?: string;
+  title?: string;
+  summary?: string;
+  version?: string;
+  effectiveOn?: string;
+  terms?: LegalClause[];
+  salesAgreement?: LegalClause[];
+};
+
 const steps = ["Sepet", "Teslimat", "Ödeme", "Onay"];
+
+function getAuthToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const directToken =
+      localStorage.getItem("accessToken") ||
+      localStorage.getItem("token") ||
+      localStorage.getItem("sidra_token");
+    if (directToken) return directToken;
+
+    const currentUserRaw = localStorage.getItem("sidra_current_user");
+    if (currentUserRaw) {
+      const parsed = JSON.parse(currentUserRaw);
+      return parsed?.token || parsed?.accessToken || null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 function Stepper({ current }: { current: number }) {
   return (
@@ -90,10 +129,87 @@ function Support({ className = "" }: { className?: string }) {
 
 export function PreInformation() {
   const [agreed, setAgreed] = useState(false);
+  const [legalData, setLegalData] = useState<LegalTermsResponse | null>(null);
+  const [loadingLegal, setLoadingLegal] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [confirmMessage, setConfirmMessage] = useState<string | null>(null);
 
-  const handleConfirm = () => {
-    if (!agreed) return;
-    // TODO: sifarişi təsdiqləyib ödəniş addımına yönləndirin
+  useEffect(() => {
+    let active = true;
+
+    async function fetchLegalTerms() {
+      try {
+        const res = await fetch(`${API_BASE_URL}/legal/terms-and-conditions`, {
+          headers: { Accept: "application/json" },
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        const payload = json?.data ?? json;
+        if (active && payload) {
+          setLegalData(payload);
+        }
+      } catch {
+        // API əlçatan olmazsa statik məzmun göstərilməyə davam edir
+      } finally {
+        if (active) setLoadingLegal(false);
+      }
+    }
+
+    fetchLegalTerms();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const dynamicClauses: LegalClause[] = [
+    ...(legalData?.salesAgreement ?? []),
+    ...(legalData?.terms ?? []),
+  ].filter((item) => item?.title || item?.body);
+
+  const handleConfirm = async () => {
+    if (!agreed || submitting) return;
+    setSubmitting(true);
+
+    const token = getAuthToken();
+    const version = legalData?.version || "1.0";
+
+    if (token) {
+      try {
+        await Promise.allSettled([
+          fetch(`${API_BASE_URL}/agreements/acceptances`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              documentCode: "TERMS_AND_CONDITIONS",
+              documentVersion: version,
+            }),
+          }),
+          fetch(`${API_BASE_URL}/agreements/acceptances`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              documentCode: "PRIVACY_POLICY",
+              documentVersion: version,
+            }),
+          }),
+        ]);
+      } catch {
+        // Şəbəkə xətası olarsa istifadəçinin sifariş axını bloklanmır
+      }
+    }
+
+    setSubmitting(false);
+    setConfirmMessage(
+      "Ön bilgilendirme ve mesafeli satış sözleşmesi onaylandı. Ödeme adımına yönlendiriliyorsunuz..."
+    );
   };
 
   return (
@@ -136,14 +252,24 @@ export function PreInformation() {
           <SellerDocuments />
 
           {/* Desktop: Ön Bilgilendirme Özeti */}
-          <section className="hidden rounded-2xl border border-line bg-white/70 p-6 lg:block">
-            <div className="flex items-center gap-3">
-              <DocumentIcon className="h-6 w-6 text-amber-700" />
-              <h2 className="font-serif text-lg text-ink">Ön Bilgilendirme Özeti</h2>
+          <section id="on-bilgilendirme" className="hidden rounded-2xl border border-line bg-white/70 p-6 lg:block">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <DocumentIcon className="h-6 w-6 text-amber-700" />
+                <h2 className="font-serif text-lg text-ink">
+                  {legalData?.title || "Ön Bilgilendirme Özeti"}
+                </h2>
+              </div>
+              {legalData?.version && (
+                <span className="rounded-full bg-cream-100 px-3 py-1 text-xs text-ink-soft">
+                  Sürüm {legalData.version}
+                  {legalData.effectiveOn ? ` • ${legalData.effectiveOn}` : ""}
+                </span>
+              )}
             </div>
             <p className="mt-2 text-sm text-ink-soft">
-              Aşağıdaki konular, Mesafeli Sözleşmeler Yönetmeliği kapsamında size önceden ve açıkça sunulması gereken
-              bilgilerdir.
+              {legalData?.summary ||
+                "Aşağıdaki konular, Mesafeli Sözleşmeler Yönetmeliği kapsamında size önceden ve açıkça sunulması gereken bilgilerdir."}
             </p>
             <ul className="mt-4 grid grid-cols-3 gap-x-6 gap-y-5">
               {topics.map(({ Icon, title, desc }) => (
@@ -158,6 +284,35 @@ export function PreInformation() {
                 </li>
               ))}
             </ul>
+
+            {/* API-dən gələn dinamik Mesafeli Satış Sözleşmesi və Şərtlər */}
+            {loadingLegal ? (
+              <p className="mt-5 text-xs text-ink-soft">Sözleşme maddeleri yükleniyor...</p>
+            ) : (
+              dynamicClauses.length > 0 && (
+                <div id="mesafeli-satis" className="mt-5 space-y-3 border-t border-line pt-4">
+                  <h3 className="font-serif text-base text-ink">
+                    Mesafeli Satış Sözleşmesi ve Genel Koşullar
+                  </h3>
+                  <div className="space-y-2.5">
+                    {dynamicClauses.map((clause, index) => (
+                      <div
+                        key={clause.code || `${clause.title}-${index}`}
+                        className="rounded-xl border border-line/70 bg-cream-100/50 p-3.5"
+                      >
+                        {clause.title && (
+                          <p className="font-serif text-sm text-ink">{clause.title}</p>
+                        )}
+                        {clause.body && (
+                          <p className="mt-1 text-xs leading-relaxed text-ink-soft">{clause.body}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )
+            )}
+
             <div className="mt-5 flex items-start gap-3 rounded-xl bg-amber-100/70 p-4">
               <WarningIcon className="mt-0.5 h-6 w-6 shrink-0 text-amber-700" />
               <div>
@@ -177,7 +332,7 @@ export function PreInformation() {
           {/* Mobil / planşet: accordion */}
           <div className="space-y-2 lg:hidden">
             <Collapsible
-              title="Ön Bilgilendirme Özeti"
+              title={legalData?.title || "Ön Bilgilendirme Özeti"}
               icon={<DocumentIcon className="h-5 w-5" />}
               iconClassName="text-amber-700"
               titleClassName="text-sm"
@@ -190,6 +345,20 @@ export function PreInformation() {
                   </li>
                 ))}
               </ul>
+              {dynamicClauses.length > 0 && (
+                <div className="mt-4 space-y-2.5 border-t border-line pt-3">
+                  {dynamicClauses.map((clause, index) => (
+                    <div key={clause.code || `${clause.title}-${index}`}>
+                      {clause.title && (
+                        <p className="font-serif text-sm text-ink">{clause.title}</p>
+                      )}
+                      {clause.body && (
+                        <p className="text-xs leading-relaxed text-ink-soft">{clause.body}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </Collapsible>
             <Collapsible
               title="Mücevher Ürünlerinde Cayma Hakkı Hakkında"
@@ -216,7 +385,11 @@ export function PreInformation() {
             <input
               type="checkbox"
               checked={agreed}
-              onChange={(e) => setAgreed(e.target.checked)}
+              disabled={submitting}
+              onChange={(e) => {
+                setAgreed(e.target.checked);
+                if (!e.target.checked) setConfirmMessage(null);
+              }}
               className="peer sr-only"
             />
             <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded border border-ink-soft bg-white text-white peer-checked:border-ink peer-checked:bg-ink peer-focus-visible:ring-2 peer-focus-visible:ring-ink/40">
@@ -237,16 +410,29 @@ export function PreInformation() {
             </span>
           </label>
 
+          {confirmMessage && (
+            <div className="rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900 lg:text-sm">
+              {confirmMessage}
+            </div>
+          )}
+
           {/* Aksiyonlar */}
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <button
               type="button"
-              aria-disabled={!agreed}
+              disabled={!agreed || submitting}
+              aria-disabled={!agreed || submitting}
               onClick={handleConfirm}
-              className="order-1 inline-flex h-16 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-sm font-medium text-white transition-colors hover:bg-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 focus-visible:ring-offset-2 aria-disabled:cursor-not-allowed aria-disabled:bg-stone-400 aria-disabled:hover:bg-stone-400 sm:h-18 lg:order-2 lg:h-12 lg:w-auto lg:min-w-[22rem]"
+              className="order-1 inline-flex h-16 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 text-sm font-medium text-white transition-colors hover:bg-ink-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-stone-400 disabled:hover:bg-stone-400 aria-disabled:cursor-not-allowed aria-disabled:bg-stone-400 aria-disabled:hover:bg-stone-400 sm:h-[4.5rem] lg:order-2 lg:h-12 lg:w-auto lg:min-w-88"
             >
-              Siparişi Onayla ve Öde <span className="opacity-90">{order.total}</span>
-              <ArrowRightIcon className="h-4 w-4" />
+              {submitting ? (
+                "Onaylanıyor..."
+              ) : (
+                <>
+                  Siparişi Onayla ve Öde <span className="opacity-90">{order.total}</span>
+                  <ArrowRightIcon className="h-4 w-4" />
+                </>
+              )}
             </button>
 
             <Link href="/odeme" className={`${btnOutline} order-2 hidden lg:order-1 lg:inline-flex`}>
@@ -274,4 +460,3 @@ export function PreInformation() {
     </div>
   );
 }
-
