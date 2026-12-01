@@ -165,7 +165,12 @@ export function Step1SelectItems({
         </div>
 
         <div className="space-y-3">
-          {displayItems.map((item) => {
+          {displayItems.length === 0 ? (
+            <div className="rounded-sm border border-dashed border-[#d5c7b5] bg-white/70 p-8 text-center text-xs sm:text-sm text-muted">
+              Bu sifariş üzrə qaytarıla bilən məhsul tapılmadı.
+            </div>
+          ) : (
+            displayItems.map((item) => {
             const isChecked = selectedItems.includes(item.id);
             return (
               <div
@@ -223,7 +228,7 @@ export function Step1SelectItems({
                 </div>
               </div>
             );
-          })}
+          }))}
         </div>
       </div>
 
