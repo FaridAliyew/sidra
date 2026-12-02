@@ -12,17 +12,54 @@ import {
 
 import { ORDER_DATA, ORDER_ITEMS } from "../components/startReturnData";
 
+export interface ReturnItemView {
+  id: string;
+  orderItemId?: number;
+  brand: string;
+  name: string;
+  spec: string;
+  price: number;
+  image: any;
+  eligible?: boolean;
+}
+
+export interface ReturnOrderMeta {
+  orderNumber?: string;
+  placedDate?: string;
+  deliveredDate?: string;
+  deliveryAddress?: {
+    name?: string;
+    line1?: string;
+    line2?: string;
+  };
+  returnEligibleUntil?: string;
+}
+
 interface Step1Props {
   selectedItems: string[];
   onToggleItem: (id: string) => void;
   onContinue: () => void;
+  isLoading?: boolean;
+  items?: ReturnItemView[];
+  orderNumber?: string;
+  orderMeta?: ReturnOrderMeta;
 }
 
 export function Step1SelectItems({
   selectedItems,
   onToggleItem,
   onContinue,
+  isLoading = false,
+  items,
+  orderNumber,
+  orderMeta,
 }: Step1Props) {
+  const displayItems = items || [];
+  const activeOrderNum = orderNumber || orderMeta?.orderNumber || ORDER_DATA.orderNumber;
+  const activePlaced = orderMeta?.placedDate || ORDER_DATA.placedDate;
+  const activeDelivered = orderMeta?.deliveredDate || ORDER_DATA.deliveredDate;
+  const activeAddress = orderMeta?.deliveryAddress || ORDER_DATA.deliveryAddress;
+  const activeEligibleUntil = orderMeta?.returnEligibleUntil || ORDER_DATA.returnEligibleUntil;
   return (
     <div className="space-y-6 sm:space-y-8">
       {/* --- ORDER SUMMARY CARD --- */}
@@ -38,15 +75,15 @@ export function Step1SelectItems({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 pt-1">
           {/* Sol sütun: Sifariş nömrəsi, Çatdırılma və Ünvan (alt-alta) */}
           <div className="space-y-4 md:pr-6">
-            {/* Order Card info: Order #SID-281990 və altında Placed on tarixi */}
+            {/* Order Card info */}
             <div className="flex items-start gap-2.5">
               <PackageIcon className="w-4 h-4 text-ink shrink-0 mt-0.5" />
               <div className="space-y-0.5">
                 <p className="font-semibold text-xs sm:text-sm text-ink leading-tight">
-                  {ORDER_DATA.orderNumber}
+                  {activeOrderNum}
                 </p>
                 <p className="text-[11px] sm:text-xs text-muted">
-                  Placed on {ORDER_DATA.placedDate}
+                  Placed on {activePlaced}
                 </p>
               </div>
             </div>
@@ -57,7 +94,7 @@ export function Step1SelectItems({
               <div>
                 <p className="font-medium text-xs text-ink">Delivered on</p>
                 <p className="text-[11px] sm:text-xs text-muted mt-0.5">
-                  {ORDER_DATA.deliveredDate}
+                  {activeDelivered}
                 </p>
               </div>
             </div>
@@ -68,14 +105,16 @@ export function Step1SelectItems({
               <div>
                 <p className="font-medium text-xs text-ink">Delivery Address</p>
                 <p className="text-[11px] sm:text-xs text-ink-soft mt-0.5 font-medium">
-                  {ORDER_DATA.deliveryAddress.name}
+                  {activeAddress.name || "Customer"}
                 </p>
                 <p className="text-[11px] sm:text-xs text-muted">
-                  {ORDER_DATA.deliveryAddress.line1}
+                  {activeAddress.line1}
                 </p>
-                <p className="text-[11px] sm:text-xs text-muted">
-                  {ORDER_DATA.deliveryAddress.line2}
-                </p>
+                {activeAddress.line2 && (
+                  <p className="text-[11px] sm:text-xs text-muted">
+                    {activeAddress.line2}
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -98,7 +137,7 @@ export function Step1SelectItems({
               <div>
                 <p className="font-medium text-xs text-ink">Return eligible</p>
                 <p className="text-[11px] sm:text-xs text-muted mt-0.5 max-w-sm">
-                  You can return item(s) until {ORDER_DATA.returnEligibleUntil}.
+                  You can return item(s) until {activeEligibleUntil}.
                 </p>
               </div>
             </div>
@@ -121,12 +160,17 @@ export function Step1SelectItems({
             Select Item(s) to Return
           </h2>
           <span className="text-xs text-muted">
-            {ORDER_ITEMS.length} items
+            {displayItems.length} items
           </span>
         </div>
 
         <div className="space-y-3">
-          {ORDER_ITEMS.map((item) => {
+          {displayItems.length === 0 ? (
+            <div className="rounded-sm border border-dashed border-[#d5c7b5] bg-white/70 p-8 text-center text-xs sm:text-sm text-muted">
+              Bu sifariş üzrə qaytarıla bilən məhsul tapılmadı.
+            </div>
+          ) : (
+            displayItems.map((item) => {
             const isChecked = selectedItems.includes(item.id);
             return (
               <div
@@ -184,7 +228,7 @@ export function Step1SelectItems({
                 </div>
               </div>
             );
-          })}
+          }))}
         </div>
       </div>
 
@@ -210,11 +254,20 @@ export function Step1SelectItems({
         <button
           type="button"
           onClick={onContinue}
-          disabled={selectedItems.length === 0}
-          className="w-full rounded-sm border border-ink bg-ink px-6 py-3 text-xs sm:text-sm font-medium text-white flex items-center justify-center gap-2 hover:bg-ink-soft transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+          disabled={selectedItems.length === 0 || isLoading}
+          className="w-full rounded-sm border border-ink bg-ink px-6 py-3 text-xs sm:text-sm font-medium text-white flex items-center justify-center gap-2 hover:bg-ink-soft transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-2xs"
         >
-          <span>Continue to Return Reason</span>
-          <ArrowRightIcon className="w-3.5 h-3.5" />
+          {isLoading ? (
+            <>
+              <div className="size-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />
+              <span>Creating Draft...</span>
+            </>
+          ) : (
+            <>
+              <span>Continue to Return Reason</span>
+              <ArrowRightIcon className="w-3.5 h-3.5" />
+            </>
+          )}
         </button>
 
         <button
