@@ -1,36 +1,91 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SIDRA — Fine Jewellery E-Commerce Frontend
 
-## Getting Started
+Frontend web application for the **SIDRA** luxury jewellery marketplace, built with **Next.js 16** (App Router), **React 19**, **TypeScript**, and **Tailwind CSS**.
 
-First, run the development server:
+---
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Tech Stack
+
+- **Framework:** Next.js 16.3.6 (App Router, Turbopack, Standalone output)
+- **UI & Styling:** React 19, Tailwind CSS v4
+- **Language:** TypeScript
+- **Containerization:** Docker (multi-stage `node:20-alpine` build)
+
+---
+
+## Getting Started (Local Development)
+
+### 1. Prerequisites
+- **Node.js** `20+`
+- **npm** `10+`
+
+### 2. Environment Variables
+Create a `.env.local` file in the project root (if you need custom API endpoints):
+
+```env
+NEXT_PUBLIC_USER_API_URL=https://user-api.sidra.gold
+NEXT_PUBLIC_SELLER_API_URL=https://seller-api.sidra.gold
+NEXT_PUBLIC_API_URL=https://user-api.sidra.gold
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 3. Install & Run
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+# Install dependencies
+npm install
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+# Start development server (http://localhost:3000)
+npm run dev
+```
 
-## Learn More
+### 4. Production Build (Local)
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run build
+npm run start
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Run with Docker
 
-## Deploy on Vercel
+The repository includes a multi-stage `Dockerfile` configured for Next.js `standalone` output.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Build the image
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+docker build -t sidra-frontend .
+```
+
+If you need to override the backend API URLs at build time:
+
+```bash
+docker build \
+  --build-arg NEXT_PUBLIC_USER_API_URL=https://user-api.sidra.gold \
+  --build-arg NEXT_PUBLIC_SELLER_API_URL=https://seller-api.sidra.gold \
+  --build-arg NEXT_PUBLIC_API_URL=https://user-api.sidra.gold \
+  -t sidra-frontend .
+```
+
+### Run the container
+
+```bash
+docker run -p 3000:3000 sidra-frontend
+```
+
+The app will be available at [http://localhost:3000](http://localhost:3000).
+
+---
+
+## Project Structure
+
+```text
+├── app/              # Next.js App Router pages & internal API proxy routes
+├── components/       # UI components organized by domain (home, collections, brands, account, checkout, return, etc.)
+├── context/          # React Context providers (Auth, Cart & Wishlist)
+├── lib/api/          # Backend API clients & TypeScript DTOs
+├── public/           # Static assets
+├── Dockerfile        # Multi-stage production Docker build
+├── .dockerignore     # Docker build context exclusions
+└── next.config.ts    # Next.js configuration (standalone output & image domains)
+```
